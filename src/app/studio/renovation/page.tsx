@@ -4,8 +4,9 @@ import { getDb, isDatabaseConfigured } from "@/db";
 import { ensureDefaultRooms, ensureDefaultStages } from "@/db/defaults";
 import { diaryEntries, mediaAssets, rooms, stages } from "@/db/schema";
 import { RenovationWorkspace } from "@/components/renovation-workspace";
-import type { DiaryItem, RoomOption } from "@/components/diary-manager";
+import type { DiaryItem } from "@/components/diary-manager";
 import type { GanttStageItem } from "@/components/gantt-chart";
+import type { ManagedRoom } from "@/components/room-manager-sheet";
 import { getPublicAssetUrl } from "@/lib/r2";
 import { DEMO_DIARIES, DEMO_STAGES } from "@/lib/demo-data";
 
@@ -18,7 +19,7 @@ export default async function StudioRenovationPage() {
     images: d.images.map((img, i) => ({ id: i + 1, ...img })),
   }));
   let initialStages: GanttStageItem[] = DEMO_STAGES;
-  let initialRooms: RoomOption[] = [
+  let initialRooms: ManagedRoom[] = [
     { id: 1, name: "全屋" },
     { id: 2, name: "客厅" },
     { id: 3, name: "阳台" },
@@ -91,7 +92,11 @@ export default async function StudioRenovationPage() {
       }
 
       initialStages = dbStages;
-      initialRooms = dbRooms.map((r) => ({ id: r.id, name: r.name }));
+      initialRooms = dbRooms.map((r) => ({
+        id: r.id,
+        name: r.name,
+        areaSqm: r.areaSqm,
+      }));
       initialDiaries = dbDiaries.map((e) => ({
         id: e.id,
         title: e.title,

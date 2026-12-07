@@ -2,13 +2,13 @@
 
 import { useCallback, useState } from "react";
 import { useSearchParams } from "next/navigation";
-import { Check, Circle } from "lucide-react";
-import {
-  DiaryManager,
-  type DiaryItem,
-  type RoomOption,
-} from "@/components/diary-manager";
+import { Check, Circle, SlidersHorizontal } from "lucide-react";
+import { DiaryManager, type DiaryItem } from "@/components/diary-manager";
 import { GanttChart, type GanttStageItem } from "@/components/gantt-chart";
+import {
+  RoomManagerSheet,
+  type ManagedRoom,
+} from "@/components/room-manager-sheet";
 import {
   DEMO_CHECKLISTS,
   DEMO_EXPENSES,
@@ -32,7 +32,7 @@ export function RenovationWorkspace({
 }: {
   initialDiaries: DiaryItem[];
   initialStages: GanttStageItem[];
-  initialRooms: RoomOption[];
+  initialRooms: ManagedRoom[];
 }) {
   const searchParams = useSearchParams();
   const initialTab = searchParams.get("tab") as SubTab | null;
@@ -43,8 +43,15 @@ export function RenovationWorkspace({
   );
   const [diaries, setDiaries] = useState<DiaryItem[]>(initialDiaries);
   const [stages, setStages] = useState<GanttStageItem[]>(initialStages);
-  const [rooms, setRooms] = useState<RoomOption[]>(initialRooms);
+  const [rooms, setRooms] = useState<ManagedRoom[]>(initialRooms);
+  const [roomSheetOpen, setRoomSheetOpen] = useState(false);
   const [checklists, setChecklists] = useState(DEMO_CHECKLISTS);
+
+  const reloadRooms = useCallback(async () => {
+    const rRes = await fetch("/api/rooms");
+    const rData = await rRes.json().catch(() => ({}));
+    if (Array.isArray(rData.rooms)) setRooms(rData.rooms);
+  }, []);
 
   const reloadDiariesAndStages = useCallback(async () => {
     const [dRes, sRes] = await Promise.all([
@@ -58,13 +65,8 @@ export function RenovationWorkspace({
     if (dData.dbReady) {
       setDiaries(Array.isArray(dData.diaries) ? dData.diaries : []);
       setStages(Array.isArray(sData.stages) ? sData.stages : []);
-      if (rooms.length === 0) {
-        const rRes = await fetch("/api/rooms");
-        const rData = await rRes.json().catch(() => ({}));
-        if (Array.isArray(rData.rooms)) setRooms(rData.rooms);
-      }
     }
-  }, [rooms.length]);
+  }, []);
 
   const totalBudget = DEMO_EXPENSES.reduce((s, e) => s + e.budgetAmount, 0);
   const totalPaid = DEMO_EXPENSES.reduce((s, e) => s + e.paidAmount, 0);
@@ -82,13 +84,23 @@ export function RenovationWorkspace({
 
   return (
     <div className="space-y-5">
-      <div className="border-b border-hairline pb-3">
-        <h1 className="text-[22px] font-semibold tracking-[-0.025em] text-ink">
-          装修总控
-        </h1>
-        <p className="mt-1 text-[13px] text-muted">
-          管理施工日记、甘特排期、预算账目、验收清单与商家比价
-        </p>
+      <div className="flex items-start justify-between gap-3 border-b border-hairline pb-3">
+        <div>
+          <h1 className="text-[22px] font-semibold tracking-[-0.025em] text-ink">
+            装修总控
+          </h1>
+          <p className="mt-1 text-[13px] text-muted">
+            管理施工日记、甘特排期、预算账目、验收清单与商家比价
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={() => setRoomSheetOpen(true)}
+          className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-lg border border-hairline bg-surface px-3 text-[13px] font-medium text-ink transition-colors duration-150 hover:border-accent"
+        >
+          <SlidersHorizontal className="h-4 w-4 text-accent" />
+          <span>管理空间</span>
+        </button>
       </div>
 
       <div className="no-scrollbar -mx-4 flex items-center gap-1.5 overflow-x-auto px-4 md:mx-0 md:px-0">
@@ -241,6 +253,13 @@ export function RenovationWorkspace({
           ))}
         </div>
       )}
+
+      <RoomManagerSheet
+        open={roomSheetOpen}
+        onClose={() => setRoomSheetOpen(false)}
+        rooms={rooms}
+        onChanged={reloadRooms}
+      />
     </div>
   );
 }
