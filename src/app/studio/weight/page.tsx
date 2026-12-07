@@ -12,7 +12,7 @@ export default function StudioWeightPage() {
           体重与体脂记录
         </h1>
         <p className="mt-1 text-[13px] text-muted">
-          兼容原 year 云麦自动推送接口 · 本地演示数据
+          自动同步体脂秤记录，支持手动补充与趋势对比
         </p>
       </div>
 

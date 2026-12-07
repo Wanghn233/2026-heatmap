@@ -47,7 +47,7 @@ const QUICK_ACTIONS = [
   {
     href: "/studio/renovation?action=new-diary",
     label: "写施工日记",
-    desc: "拍照上传 R2 并关联阶段与空间",
+    desc: "记录施工进度与现场照片",
     icon: NotebookPen,
   },
   {
@@ -133,7 +133,7 @@ export function StudioShell({
 
         <div className="space-y-1 border-t border-hairline p-3">
           <Link
-            href="/"
+            href="/?view=public"
             className="flex h-10 items-center gap-2.5 rounded-lg px-2.5 text-[13px] font-medium text-muted transition-colors duration-150 hover:bg-subtle hover:text-ink"
           >
             <ExternalLink className="h-4 w-4" />
@@ -163,7 +163,7 @@ export function StudioShell({
             </Link>
             <div className="flex items-center gap-1">
               <Link
-                href="/"
+                href="/?view=public"
                 aria-label="查看公开主页"
                 className="flex h-11 w-11 items-center justify-center rounded-lg text-muted hover:bg-subtle hover:text-ink"
               >

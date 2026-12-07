@@ -1,15 +1,40 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Calendar, Crosshair } from "lucide-react";
+import { Calendar, Crosshair, Plus, Trash2 } from "lucide-react";
 import { BottomSheet } from "@/components/bottom-sheet";
-import {
-  DEMO_DIARIES,
-  DEMO_TODAY,
-  type DemoStage,
-} from "@/lib/demo-data";
+
+export type GanttStageItem = {
+  id: number;
+  name: string;
+  track: "construction" | "procurement" | string;
+  status: "pending" | "in_progress" | "completed" | "delayed" | string;
+  plannedStart: string | null;
+  plannedEnd: string | null;
+  actualStart: string | null;
+  actualEnd: string | null;
+  progress: number;
+  isPublic: boolean;
+  notes?: string | null;
+};
+
+export type LinkedDiaryRef = {
+  id: number;
+  stageId: number | null;
+  entryDate: string;
+  roomName: string;
+  title: string;
+};
 
 type ZoomMode = "biweek" | "month";
+
+function getLocalTodayYmd(): string {
+  const now = new Date();
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, "0");
+  const d = String(now.getDate()).padStart(2, "0");
+  return `${y}-${m}-${d}`;
+}
 
 function parseYmd(ymd: string): number {
   return Date.parse(`${ymd}T00:00:00Z`);
@@ -32,7 +57,7 @@ function formatShortMd(ymd: string): string {
   return `${Number(m)}/${Number(d)}`;
 }
 
-const STATUS_LABEL: Record<DemoStage["status"], string> = {
+const STATUS_LABEL: Record<string, string> = {
   completed: "已验收",
   in_progress: "进行中",
   delayed: "已延期",
@@ -41,14 +66,43 @@ const STATUS_LABEL: Record<DemoStage["status"], string> = {
 
 export function GanttChart({
   stages,
-  today = DEMO_TODAY,
+  diaries = [],
+  editable = false,
+  onChanged,
 }: {
-  stages: DemoStage[];
-  today?: string;
+  stages: GanttStageItem[];
+  diaries?: LinkedDiaryRef[];
+  editable?: boolean;
+  onChanged?: () => Promise<void>;
 }) {
+  const [today, setToday] = useState<string>("2026-12-07");
   const [zoom, setZoom] = useState<ZoomMode>("biweek");
-  const [selected, setSelected] = useState<DemoStage | null>(null);
+  const [selected, setSelected] = useState<GanttStageItem | null>(null);
+  const [creating, setCreating] = useState(false);
+
+  // Edit / Create form state
+  const [formName, setFormName] = useState("");
+  const [formTrack, setFormTrack] = useState<"construction" | "procurement">(
+    "construction",
+  );
+  const [formStatus, setFormStatus] = useState<
+    "pending" | "in_progress" | "completed" | "delayed"
+  >("pending");
+  const [formPlannedStart, setFormPlannedStart] = useState("");
+  const [formPlannedEnd, setFormPlannedEnd] = useState("");
+  const [formActualStart, setFormActualStart] = useState("");
+  const [formActualEnd, setFormActualEnd] = useState("");
+  const [formProgress, setFormProgress] = useState(0);
+  const [formPublic, setFormPublic] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [formError, setFormError] = useState<string | null>(null);
+
   const scrollRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    setToday(getLocalTodayYmd());
+  }, []);
 
   const dayWidth = zoom === "biweek" ? 28 : 14;
 
@@ -58,16 +112,13 @@ export function GanttChart({
         Boolean,
       ) as string[],
     );
-    const minStr = allDates.length
-      ? allDates.reduce((a, b) => (a < b ? a : b))
-      : today;
-    const maxStr = allDates.length
-      ? allDates.reduce((a, b) => (a > b ? a : b))
-      : addDays(today, 30);
+    allDates.push(today);
+    const minStr = allDates.reduce((a, b) => (a < b ? a : b));
+    const maxStr = allDates.reduce((a, b) => (a > b ? a : b));
 
-    const start = addDays(minStr, -3);
-    const end = addDays(maxStr, 7);
-    const span = Math.max(diffDays(start, end), 30);
+    const start = addDays(minStr, -4);
+    const end = addDays(maxStr, 14);
+    const span = Math.max(diffDays(start, end), 35);
 
     const step = zoom === "biweek" ? 3 : 7;
     const tickList: { offset: number; label: string }[] = [];
@@ -96,110 +147,243 @@ export function GanttChart({
     el.scrollLeft = Math.max(todayOffsetPx - el.clientWidth * 0.35, 0);
   }, [todayOffsetPx]);
 
-  const construction = stages.filter((s) => s.track === "construction");
+  const openStage = (stage: GanttStageItem) => {
+    setCreating(false);
+    setSelected(stage);
+    setFormError(null);
+    setFormName(stage.name);
+    setFormTrack(
+      stage.track === "procurement" ? "procurement" : "construction",
+    );
+    setFormStatus(
+      stage.status === "completed" ||
+        stage.status === "in_progress" ||
+        stage.status === "delayed"
+        ? stage.status
+        : "pending",
+    );
+    setFormPlannedStart(stage.plannedStart ?? "");
+    setFormPlannedEnd(stage.plannedEnd ?? "");
+    setFormActualStart(stage.actualStart ?? "");
+    setFormActualEnd(stage.actualEnd ?? "");
+    setFormProgress(stage.progress);
+    setFormPublic(stage.isPublic);
+  };
+
+  const openCreate = () => {
+    setSelected(null);
+    setCreating(true);
+    setFormError(null);
+    setFormName("");
+    setFormTrack("construction");
+    setFormStatus("pending");
+    setFormPlannedStart(today);
+    setFormPlannedEnd(addDays(today, 7));
+    setFormActualStart("");
+    setFormActualEnd("");
+    setFormProgress(0);
+    setFormPublic(true);
+  };
+
+  const closeSheet = () => {
+    setSelected(null);
+    setCreating(false);
+  };
+
+  const handleSaveStage = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!formName.trim()) {
+      setFormError("请输入工序名称");
+      return;
+    }
+
+    setSaving(true);
+    setFormError(null);
+    try {
+      const payload = {
+        name: formName.trim(),
+        track: formTrack,
+        status: formStatus,
+        plannedStart: formPlannedStart || null,
+        plannedEnd: formPlannedEnd || null,
+        actualStart: formActualStart || null,
+        actualEnd: formActualEnd || null,
+        progress: Number(formProgress) || 0,
+        isPublic: formPublic,
+      };
+
+      const url = creating ? "/api/stages" : `/api/stages/${selected!.id}`;
+      const method = creating ? "POST" : "PATCH";
+      const res = await fetch(url, {
+        method,
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setFormError(data.error || "保存工序失败");
+        setSaving(false);
+        return;
+      }
+      if (onChanged) await onChanged();
+      closeSheet();
+    } catch {
+      setFormError("网络异常，请稍后重试");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleDeleteStage = async () => {
+    if (!selected) return;
+    if (!window.confirm(`确定删除工序「${selected.name}」吗？`)) return;
+
+    setDeleting(true);
+    setFormError(null);
+    try {
+      const res = await fetch(`/api/stages/${selected.id}`, {
+        method: "DELETE",
+      });
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        setFormError(data.error || "删除工序失败");
+        setDeleting(false);
+        return;
+      }
+      if (onChanged) await onChanged();
+      closeSheet();
+    } catch {
+      setFormError("网络异常，删除失败");
+    } finally {
+      setDeleting(false);
+    }
+  };
+
+  const construction = stages.filter((s) => s.track !== "procurement");
   const procurement = stages.filter((s) => s.track === "procurement");
 
-  const renderGroup = (title: string, items: DemoStage[]) => (
+  const renderGroup = (title: string, items: GanttStageItem[]) => (
     <div key={title}>
       <div className="flex border-b border-hairline bg-subtle/60">
-        <div className="sticky left-0 z-20 w-[112px] shrink-0 border-r border-hairline bg-subtle px-3 py-2 text-[12px] font-semibold text-muted md:w-[208px]">
+        <div className="sticky left-0 z-20 w-[116px] shrink-0 border-r border-hairline bg-subtle px-3 py-2 text-[12px] font-semibold text-muted md:w-[208px]">
           {title}
         </div>
         <div style={{ width: timelineWidth }} className="shrink-0" />
       </div>
 
-      {items.map((stage) => {
-        const pLeft = diffDays(startDate, stage.plannedStart) * dayWidth;
-        const pWidth = Math.max(
-          (diffDays(stage.plannedStart, stage.plannedEnd) + 1) * dayWidth,
-          dayWidth,
-        );
-
-        const actualEndOrToday =
-          stage.actualEnd ?? (stage.actualStart ? today : null);
-        const hasActual = Boolean(stage.actualStart && actualEndOrToday);
-        const aLeft = stage.actualStart
-          ? diffDays(startDate, stage.actualStart) * dayWidth
-          : 0;
-        const aWidth =
-          stage.actualStart && actualEndOrToday
+      {items.length === 0 ? (
+        <div className="flex border-b border-hairline">
+          <div className="sticky left-0 z-20 w-[116px] shrink-0 border-r border-hairline bg-surface px-3 py-3 text-[12px] text-muted md:w-[208px]">
+            暂无工序
+          </div>
+          <div style={{ width: timelineWidth }} className="h-[42px] shrink-0" />
+        </div>
+      ) : (
+        items.map((stage) => {
+          const hasPlanned = Boolean(stage.plannedStart && stage.plannedEnd);
+          const pLeft = hasPlanned
+            ? diffDays(startDate, stage.plannedStart!) * dayWidth
+            : 0;
+          const pWidth = hasPlanned
             ? Math.max(
-                (diffDays(stage.actualStart, actualEndOrToday) + 1) * dayWidth,
+                (diffDays(stage.plannedStart!, stage.plannedEnd!) + 1) *
+                  dayWidth,
                 dayWidth,
               )
             : 0;
 
-        const barColor =
-          stage.status === "completed"
-            ? "bg-done"
-            : stage.status === "delayed"
-              ? "bg-warn"
-              : "bg-accent";
+          const actualEndOrToday =
+            stage.actualEnd ?? (stage.actualStart ? today : null);
+          const hasActual = Boolean(stage.actualStart && actualEndOrToday);
+          const aLeft = stage.actualStart
+            ? diffDays(startDate, stage.actualStart) * dayWidth
+            : 0;
+          const aWidth =
+            stage.actualStart && actualEndOrToday
+              ? Math.max(
+                  (diffDays(stage.actualStart, actualEndOrToday) + 1) * dayWidth,
+                  dayWidth,
+                )
+              : 0;
 
-        return (
-          <div
-            key={stage.id}
-            onClick={() => setSelected(stage)}
-            role="button"
-            tabIndex={0}
-            onKeyDown={(e) => {
-              if (e.key === "Enter" || e.key === " ") {
-                e.preventDefault();
-                setSelected(stage);
-              }
-            }}
-            className="flex cursor-pointer border-b border-hairline transition-colors duration-150 hover:bg-subtle/40"
-          >
-            {/* Pinned left task name */}
-            <div className="sticky left-0 z-20 flex w-[112px] shrink-0 flex-col justify-center border-r border-hairline bg-surface px-3 py-2.5 md:w-[208px]">
-              <span className="truncate text-[13px] font-medium text-ink">
-                {stage.name}
-              </span>
-              <span className="mt-0.5 text-[12px] text-muted tabular-nums">
-                {STATUS_LABEL[stage.status]} · {stage.progress}%
-              </span>
-            </div>
+          const barColor =
+            stage.status === "completed"
+              ? "bg-done"
+              : stage.status === "delayed"
+                ? "bg-warn"
+                : "bg-accent";
 
-            {/* Timeline track */}
+          return (
             <div
-              style={{ width: timelineWidth }}
-              className="relative h-[54px] shrink-0"
+              key={stage.id}
+              onClick={() => openStage(stage)}
+              role="button"
+              tabIndex={0}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" || e.key === " ") {
+                  e.preventDefault();
+                  openStage(stage);
+                }
+              }}
+              className="flex cursor-pointer border-b border-hairline transition-colors duration-150 hover:bg-subtle/40"
             >
-              {/* Today vertical line */}
-              <div
-                style={{ left: todayOffsetPx }}
-                className="pointer-events-none absolute inset-y-0 z-10 w-[1.5px] bg-accent/70"
-              />
+              <div className="sticky left-0 z-20 flex w-[116px] shrink-0 flex-col justify-center border-r border-hairline bg-surface px-3 py-2.5 md:w-[208px]">
+                <span className="truncate text-[13px] font-medium text-ink">
+                  {stage.name}
+                </span>
+                <span className="mt-0.5 text-[12px] text-muted tabular-nums">
+                  {STATUS_LABEL[stage.status] ?? "待开工"} · {stage.progress}%
+                </span>
+              </div>
 
-              {/* Planned bar (bottom subtle layer) */}
               <div
-                style={{ left: pLeft, width: pWidth }}
-                className="absolute top-[14px] h-[26px] rounded-md border border-hairline bg-subtle"
-                title={`计划：${stage.plannedStart} 至 ${stage.plannedEnd}`}
-              />
-
-              {/* Actual bar (foreground solid layer) */}
-              {hasActual && (
+                style={{ width: timelineWidth }}
+                className="relative h-[54px] shrink-0"
+              >
                 <div
-                  style={{ left: aLeft, width: aWidth }}
-                  className={`absolute top-[18px] h-[18px] rounded-[4px] ${barColor} transition-[width] duration-200`}
-                  title={`实际：${stage.actualStart} 至 ${actualEndOrToday}`}
+                  style={{ left: todayOffsetPx }}
+                  className="pointer-events-none absolute inset-y-0 z-10 w-[1.5px] bg-accent/70"
                 />
-              )}
+
+                {!hasPlanned && !hasActual && (
+                  <span
+                    style={{ left: Math.max(todayOffsetPx + 10, 12) }}
+                    className="absolute top-[18px] text-[12px] text-muted/70"
+                  >
+                    {editable ? "点击设置周期" : "待排期"}
+                  </span>
+                )}
+
+                {hasPlanned && (
+                  <div
+                    style={{ left: pLeft, width: pWidth }}
+                    className="absolute top-[14px] h-[26px] rounded-md border border-hairline bg-subtle"
+                    title={`计划：${stage.plannedStart} 至 ${stage.plannedEnd}`}
+                  />
+                )}
+
+                {hasActual && (
+                  <div
+                    style={{ left: aLeft, width: aWidth }}
+                    className={`absolute top-[18px] h-[18px] rounded-[4px] ${barColor} transition-[width] duration-200`}
+                    title={`实际：${stage.actualStart} 至 ${actualEndOrToday}`}
+                  />
+                )}
+              </div>
             </div>
-          </div>
-        );
-      })}
+          );
+        })
+      )}
     </div>
   );
 
   const linkedDiaries = selected
-    ? DEMO_DIARIES.filter((d) => d.stageId === selected.id)
+    ? diaries.filter((d) => d.stageId === selected.id)
     : [];
 
   return (
     <div className="space-y-3">
-      {/* Controls strip: single-thumb segmented zoom + jump to today */}
+      {/* Controls strip */}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="inline-flex rounded-lg border border-hairline bg-surface p-0.5">
           <button
@@ -226,14 +410,27 @@ export function GanttChart({
           </button>
         </div>
 
-        <button
-          type="button"
-          onClick={scrollToToday}
-          className="inline-flex h-10 items-center gap-1.5 rounded-lg border border-hairline bg-surface px-3 text-[13px] font-medium text-ink transition-colors duration-150 hover:border-accent"
-        >
-          <Crosshair className="h-4 w-4 text-accent" />
-          <span>定位今天</span>
-        </button>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={scrollToToday}
+            className="inline-flex h-10 items-center gap-1.5 rounded-lg border border-hairline bg-surface px-3 text-[13px] font-medium text-ink transition-colors duration-150 hover:border-accent"
+          >
+            <Crosshair className="h-4 w-4 text-accent" />
+            <span>定位今天</span>
+          </button>
+
+          {editable && (
+            <button
+              type="button"
+              onClick={openCreate}
+              className="inline-flex h-10 items-center gap-1 rounded-lg bg-accent px-3 text-[13px] font-medium text-white transition-opacity duration-150 hover:opacity-90"
+            >
+              <Plus className="h-4 w-4" />
+              <span>新增工序</span>
+            </button>
+          )}
+        </div>
       </div>
 
       {/* Legend */}
@@ -258,14 +455,10 @@ export function GanttChart({
 
       {/* Scrollable Gantt Surface */}
       <div className="overflow-hidden rounded-xl border border-hairline bg-surface">
-        <div
-          ref={scrollRef}
-          className="overflow-x-auto overscroll-x-contain"
-        >
+        <div ref={scrollRef} className="overflow-x-auto overscroll-x-contain">
           <div style={{ width: timelineWidth + 208 }} className="min-w-full">
-            {/* Sticky timeline header */}
             <div className="flex border-b border-hairline bg-surface">
-              <div className="sticky left-0 z-30 flex w-[112px] shrink-0 items-center border-r border-hairline bg-surface px-3 py-2.5 text-[12px] font-semibold text-muted md:w-[208px]">
+              <div className="sticky left-0 z-30 flex w-[116px] shrink-0 items-center border-r border-hairline bg-surface px-3 py-2.5 text-[12px] font-semibold text-muted md:w-[208px]">
                 工序名称
               </div>
               <div
@@ -294,83 +487,264 @@ export function GanttChart({
         </div>
       </div>
 
-      {/* Stage detail Bottom Sheet */}
+      {/* Stage detail / edit Bottom Sheet */}
       <BottomSheet
-        open={Boolean(selected)}
-        onClose={() => setSelected(null)}
-        title={selected?.name ?? ""}
+        open={Boolean(selected) || creating}
+        onClose={closeSheet}
+        title={
+          creating
+            ? "新增工序排期"
+            : editable
+              ? "编辑工序排期"
+              : (selected?.name ?? "")
+        }
       >
-        {selected && (
-          <div className="space-y-5">
-            <div className="grid grid-cols-2 gap-3 rounded-xl bg-subtle/70 p-3.5 text-[13px] tabular-nums">
+        {editable ? (
+          <form onSubmit={handleSaveStage} className="space-y-4">
+            <div>
+              <label className="block text-[13px] font-medium text-muted">
+                工序名称
+              </label>
+              <input
+                type="text"
+                required
+                value={formName}
+                onChange={(e) => setFormName(e.target.value)}
+                placeholder="例如：水电改造与验收、阳台封窗生产"
+                className="mt-1.5 h-11 w-full rounded-lg border border-hairline bg-canvas px-3 text-[16px] text-ink outline-none focus:border-accent"
+              />
+            </div>
+
+            <div className="grid grid-cols-2 gap-3">
               <div>
-                <span className="block text-muted">计划工期</span>
-                <span className="mt-0.5 block font-medium text-ink">
-                  {selected.plannedStart} 至 {selected.plannedEnd}
-                </span>
+                <label className="block text-[13px] font-medium text-muted">
+                  所属轨道
+                </label>
+                <select
+                  value={formTrack}
+                  onChange={(e) =>
+                    setFormTrack(
+                      e.target.value === "procurement"
+                        ? "procurement"
+                        : "construction",
+                    )
+                  }
+                  className="mt-1.5 h-11 w-full rounded-lg border border-hairline bg-canvas px-3 text-[16px] text-ink outline-none focus:border-accent"
+                >
+                  <option value="construction">现场硬装施工</option>
+                  <option value="procurement">主材与定制排期</option>
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-[13px] font-medium text-muted">
+                  当前状态
+                </label>
+                <select
+                  value={formStatus}
+                  onChange={(e) =>
+                    setFormStatus(
+                      e.target.value as
+                        | "pending"
+                        | "in_progress"
+                        | "completed"
+                        | "delayed",
+                    )
+                  }
+                  className="mt-1.5 h-11 w-full rounded-lg border border-hairline bg-canvas px-3 text-[16px] text-ink outline-none focus:border-accent"
+                >
+                  <option value="pending">待开工</option>
+                  <option value="in_progress">进行中</option>
+                  <option value="completed">已验收</option>
+                  <option value="delayed">已延期</option>
+                </select>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="block text-[13px] font-medium text-muted">
+                  计划开始
+                </label>
+                <input
+                  type="date"
+                  value={formPlannedStart}
+                  onChange={(e) => setFormPlannedStart(e.target.value)}
+                  className="mt-1.5 h-11 w-full rounded-lg border border-hairline bg-canvas px-3 text-[16px] text-ink outline-none focus:border-accent"
+                />
               </div>
               <div>
-                <span className="block text-muted">实际工期</span>
-                <span className="mt-0.5 block font-medium text-ink">
-                  {selected.actualStart
-                    ? `${selected.actualStart} 至 ${selected.actualEnd ?? "进行中"}`
-                    : "尚未开工"}
-                </span>
+                <label className="block text-[13px] font-medium text-muted">
+                  计划结束
+                </label>
+                <input
+                  type="date"
+                  value={formPlannedEnd}
+                  onChange={(e) => setFormPlannedEnd(e.target.value)}
+                  className="mt-1.5 h-11 w-full rounded-lg border border-hairline bg-canvas px-3 text-[16px] text-ink outline-none focus:border-accent"
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="block text-[13px] font-medium text-muted">
+                  实际开始（选填）
+                </label>
+                <input
+                  type="date"
+                  value={formActualStart}
+                  onChange={(e) => setFormActualStart(e.target.value)}
+                  className="mt-1.5 h-11 w-full rounded-lg border border-hairline bg-canvas px-3 text-[16px] text-ink outline-none focus:border-accent"
+                />
+              </div>
+              <div>
+                <label className="block text-[13px] font-medium text-muted">
+                  实际结束（选填）
+                </label>
+                <input
+                  type="date"
+                  value={formActualEnd}
+                  onChange={(e) => setFormActualEnd(e.target.value)}
+                  className="mt-1.5 h-11 w-full rounded-lg border border-hairline bg-canvas px-3 text-[16px] text-ink outline-none focus:border-accent"
+                />
               </div>
             </div>
 
             <div>
               <div className="flex items-center justify-between text-[13px]">
-                <span className="text-muted">当前状态：{STATUS_LABEL[selected.status]}</span>
-                <span className="font-medium text-ink tabular-nums">
-                  {selected.progress}%
+                <span className="font-medium text-muted">完成进度</span>
+                <span className="font-semibold text-ink tabular-nums">
+                  {formProgress}%
                 </span>
               </div>
-              <div className="mt-2 h-2 overflow-hidden rounded-full bg-subtle">
-                <div
-                  className={`h-full rounded-full ${
-                    selected.status === "completed"
-                      ? "bg-done"
-                      : selected.status === "delayed"
-                        ? "bg-warn"
-                        : "bg-accent"
-                  }`}
-                  style={{ width: `${Math.max(selected.progress, 4)}%` }}
-                />
-              </div>
+              <input
+                type="range"
+                min={0}
+                max={100}
+                step={5}
+                value={formProgress}
+                onChange={(e) => setFormProgress(Number(e.target.value))}
+                className="mt-2 w-full accent-[var(--accent)]"
+              />
             </div>
 
-            {selected.notes && (
-              <p className="text-[15px] leading-relaxed text-ink">
-                {selected.notes}
+            <label className="flex cursor-pointer items-center justify-between rounded-lg border border-hairline bg-canvas px-3.5 py-3">
+              <span className="text-[15px] font-medium text-ink">
+                在公开进度页显示
+              </span>
+              <input
+                type="checkbox"
+                checked={formPublic}
+                onChange={(e) => setFormPublic(e.target.checked)}
+                className="h-5 w-5 accent-[var(--accent)]"
+              />
+            </label>
+
+            {formError && (
+              <p role="alert" className="text-[13px] font-medium text-warn">
+                {formError}
               </p>
             )}
 
-            <div className="border-t border-hairline pt-4">
-              <h3 className="flex items-center gap-1.5 text-[15px] font-semibold text-ink">
-                <Calendar className="h-4 w-4 text-accent" />
-                <span>关联施工日记（{linkedDiaries.length}）</span>
-              </h3>
-              {linkedDiaries.length === 0 ? (
-                <p className="mt-2 text-[13px] text-muted">
-                  该阶段暂未发布公开日记。
-                </p>
-              ) : (
-                <ul className="mt-2.5 divide-y divide-hairline">
-                  {linkedDiaries.map((d) => (
-                    <li key={d.id} className="py-2.5 first:pt-0">
-                      <p className="text-[13px] text-muted tabular-nums">
-                        {d.entryDate} · {d.roomName}
-                      </p>
-                      <p className="mt-0.5 text-[15px] font-medium text-ink">
-                        {d.title}
-                      </p>
-                    </li>
-                  ))}
-                </ul>
+            <div className="flex items-center gap-2.5 pt-2">
+              {selected && !creating && (
+                <button
+                  type="button"
+                  onClick={handleDeleteStage}
+                  disabled={deleting || saving}
+                  className="inline-flex h-11 items-center justify-center gap-1 rounded-lg border border-hairline px-3.5 text-[13px] font-medium text-warn hover:border-warn disabled:opacity-50"
+                >
+                  <Trash2 className="h-4 w-4" />
+                  <span>{deleting ? "删除中..." : "删除"}</span>
+                </button>
               )}
+              <button
+                type="submit"
+                disabled={saving}
+                className="flex h-11 flex-1 items-center justify-center rounded-lg bg-accent text-[15px] font-medium text-white transition-opacity duration-150 hover:opacity-90 disabled:opacity-50"
+              >
+                {saving ? "保存中..." : creating ? "创建工序" : "保存排期"}
+              </button>
             </div>
-          </div>
+          </form>
+        ) : (
+          selected && (
+            <div className="space-y-5">
+              <div className="grid grid-cols-2 gap-3 rounded-xl bg-subtle/70 p-3.5 text-[13px] tabular-nums">
+                <div>
+                  <span className="block text-muted">计划工期</span>
+                  <span className="mt-0.5 block font-medium text-ink">
+                    {selected.plannedStart && selected.plannedEnd
+                      ? `${selected.plannedStart} 至 ${selected.plannedEnd}`
+                      : "待排期"}
+                  </span>
+                </div>
+                <div>
+                  <span className="block text-muted">实际工期</span>
+                  <span className="mt-0.5 block font-medium text-ink">
+                    {selected.actualStart
+                      ? `${selected.actualStart} 至 ${selected.actualEnd ?? "进行中"}`
+                      : "尚未开工"}
+                  </span>
+                </div>
+              </div>
+
+              <div>
+                <div className="flex items-center justify-between text-[13px]">
+                  <span className="text-muted">
+                    当前状态：{STATUS_LABEL[selected.status] ?? "待开工"}
+                  </span>
+                  <span className="font-medium text-ink tabular-nums">
+                    {selected.progress}%
+                  </span>
+                </div>
+                <div className="mt-2 h-2 overflow-hidden rounded-full bg-subtle">
+                  <div
+                    className={`h-full rounded-full ${
+                      selected.status === "completed"
+                        ? "bg-done"
+                        : selected.status === "delayed"
+                          ? "bg-warn"
+                          : "bg-accent"
+                    }`}
+                    style={{ width: `${Math.max(selected.progress, 4)}%` }}
+                  />
+                </div>
+              </div>
+
+              {selected.notes && (
+                <p className="text-[15px] leading-relaxed text-ink">
+                  {selected.notes}
+                </p>
+              )}
+
+              <div className="border-t border-hairline pt-4">
+                <h3 className="flex items-center gap-1.5 text-[15px] font-semibold text-ink">
+                  <Calendar className="h-4 w-4 text-accent" />
+                  <span>关联施工日记（{linkedDiaries.length}）</span>
+                </h3>
+                {linkedDiaries.length === 0 ? (
+                  <p className="mt-2 text-[13px] text-muted">
+                    该阶段暂未发布公开日记。
+                  </p>
+                ) : (
+                  <ul className="mt-2.5 divide-y divide-hairline">
+                    {linkedDiaries.map((d) => (
+                      <li key={d.id} className="py-2.5 first:pt-0">
+                        <p className="text-[13px] text-muted tabular-nums">
+                          {d.entryDate} · {d.roomName}
+                        </p>
+                        <p className="mt-0.5 text-[15px] font-medium text-ink">
+                          {d.title}
+                        </p>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            </div>
+          )
         )}
       </BottomSheet>
     </div>

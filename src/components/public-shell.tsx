@@ -30,7 +30,7 @@ export function PublicShell({
       <header className="sticky top-0 z-30 border-b border-hairline bg-[var(--nav-bg)] pt-safe backdrop-blur-md">
         <div className="mx-auto flex h-[54px] max-w-4xl items-center justify-between px-4 md:px-6">
           <Link
-            href="/"
+            href={isAuthed ? "/?view=public" : "/"}
             className="flex items-center gap-2.5 text-[20px] font-semibold tracking-[-0.03em] text-ink"
           >
             <img

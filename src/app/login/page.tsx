@@ -57,7 +57,7 @@ function LoginForm() {
           required
           value={password}
           onChange={(e) => setPassword(e.target.value)}
-          placeholder="输入 APP_PASSWORD"
+          placeholder="请输入访问密码"
           className="mt-1.5 h-12 w-full rounded-lg border border-hairline bg-canvas px-3.5 text-[16px] text-ink outline-none transition-colors duration-150 focus:border-accent"
         />
       </div>

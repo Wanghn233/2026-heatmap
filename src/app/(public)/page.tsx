@@ -1,9 +1,12 @@
 import Link from "next/link";
-import { asc, desc, eq } from "drizzle-orm";
+import { redirect } from "next/navigation";
+import { asc, desc, eq, inArray } from "drizzle-orm";
 import { ArrowRight } from "lucide-react";
 import { getDb, isDatabaseConfigured } from "@/db";
-import { diaryEntries, stages } from "@/db/schema";
+import { diaryEntries, mediaAssets, rooms, stages } from "@/db/schema";
 import { PublicDiaryFeed } from "@/components/public-diary-feed";
+import { isAdminAuthenticated } from "@/lib/auth";
+import { getPublicAssetUrl } from "@/lib/r2";
 import {
   DEMO_DIARIES,
   DEMO_STAGES,
@@ -15,16 +18,24 @@ export const dynamic = "force-dynamic";
 function calcDaysSinceStart(): number {
   const start = process.env.NEXT_PUBLIC_START_DATE || "2026-11-10";
   const startMs = Date.parse(`${start}T00:00:00+08:00`);
-  if (!Number.isFinite(startMs)) return 27;
+  if (!Number.isFinite(startMs)) return 1;
   const diffDays = Math.floor((Date.now() - startMs) / 86400000) + 1;
   return Math.max(diffDays, 1);
 }
 
-export default async function HomePage() {
+export default async function HomePage({
+  searchParams,
+}: {
+  searchParams: Promise<{ view?: string }>;
+}) {
+  const params = await searchParams;
+  if (params.view !== "public" && (await isAdminAuthenticated())) {
+    redirect("/studio");
+  }
+
   const dbReady = isDatabaseConfigured();
   const days = calcDaysSinceStart();
 
-  let usingDemo = true;
   let activeStageName =
     DEMO_STAGES.find((s) => s.status === "in_progress")?.name ?? "水电改造与验收";
   let overallProgress = Math.round(
@@ -36,22 +47,43 @@ export default async function HomePage() {
   if (dbReady) {
     try {
       const db = getDb();
-      const [publicStages, entries] = await Promise.all([
+      const [publicStages, allRooms, entries] = await Promise.all([
         db
           .select()
           .from(stages)
           .where(eq(stages.isPublic, true))
-          .orderBy(asc(stages.sortOrder)),
+          .orderBy(asc(stages.sortOrder), asc(stages.id)),
+        db.select().from(rooms),
         db
           .select()
           .from(diaryEntries)
           .where(eq(diaryEntries.isPublic, true))
           .orderBy(desc(diaryEntries.entryDate), desc(diaryEntries.id))
-          .limit(20),
+          .limit(30),
       ]);
 
+      const diaryIds = entries.map((e) => e.id);
+      const attachedMedia =
+        diaryIds.length > 0
+          ? await db
+              .select()
+              .from(mediaAssets)
+              .where(inArray(mediaAssets.diaryId, diaryIds))
+          : [];
+
+      const roomMap = new Map(allRooms.map((r) => [r.id, r.name]));
+      const mediaByDiary = new Map<number, { url: string; caption: string }[]>();
+      for (const m of attachedMedia) {
+        if (!m.diaryId || !m.isPublic || m.bucketType !== "public") continue;
+        const list = mediaByDiary.get(m.diaryId) ?? [];
+        list.push({
+          url: getPublicAssetUrl(m.objectKey),
+          caption: m.caption ?? "",
+        });
+        mediaByDiary.set(m.diaryId, list);
+      }
+
       if (publicStages.length > 0 || entries.length > 0) {
-        usingDemo = false;
         const active =
           publicStages.find((s) => s.status === "in_progress") ??
           publicStages[0];
@@ -74,19 +106,18 @@ export default async function HomePage() {
           stageId: e.stageId ?? 0,
           stageName:
             publicStages.find((s) => s.id === e.stageId)?.name ?? "施工记录",
-          roomName: "全屋",
-          images: [],
+          roomName: e.roomId ? (roomMap.get(e.roomId) ?? "全屋") : "全屋",
+          images: mediaByDiary.get(e.id) ?? [],
           isPublic: e.isPublic,
         }));
       }
     } catch {
-      // Fallback gracefully to demo data when DB schema isn't pushed yet
+      // Fallback gracefully when DB schema isn't pushed yet
     }
   }
 
   return (
     <div className="space-y-7">
-      {/* Compact Renovation Progress Strip — architectural H1 scale, opens straight into live content */}
       <section aria-label="装修进度概览">
         <Link
           href="/schedule"
@@ -117,14 +148,13 @@ export default async function HomePage() {
         </Link>
       </section>
 
-      {/* Diary timeline */}
       <section className="space-y-4">
         <div className="flex items-baseline justify-between border-b border-hairline pb-3">
           <h2 className="text-[18px] font-semibold tracking-[-0.02em] text-ink">
             施工日记
           </h2>
           <span className="text-[13px] text-muted tabular-nums">
-            共 {feedDiaries.length} 篇{usingDemo ? " · 本地演示数据" : ""}
+            共 {feedDiaries.length} 篇
           </span>
         </div>
 

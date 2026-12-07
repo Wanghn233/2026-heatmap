@@ -1,27 +1,88 @@
 "use client";
 
-import { useState } from "react";
+import { Suspense, useCallback, useEffect, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import { Check, Circle } from "lucide-react";
-import { GanttChart } from "@/components/gantt-chart";
+import {
+  DiaryManager,
+  type DiaryItem,
+  type RoomOption,
+} from "@/components/diary-manager";
+import { GanttChart, type GanttStageItem } from "@/components/gantt-chart";
 import {
   DEMO_CHECKLISTS,
+  DEMO_DIARIES,
   DEMO_EXPENSES,
   DEMO_QUOTES,
   DEMO_STAGES,
 } from "@/lib/demo-data";
 
-type SubTab = "gantt" | "budget" | "checklists" | "quotes";
+type SubTab = "diary" | "gantt" | "budget" | "checklists" | "quotes";
 
 const TABS: { key: SubTab; label: string }[] = [
+  { key: "diary", label: "施工日记" },
   { key: "gantt", label: "甘特排期" },
   { key: "budget", label: "预算记账" },
   { key: "checklists", label: "验收清单" },
   { key: "quotes", label: "商家比价" },
 ];
 
-export default function StudioRenovationPage() {
-  const [tab, setTab] = useState<SubTab>("gantt");
+function RenovationWorkspaceInner() {
+  const searchParams = useSearchParams();
+  const initialTab = searchParams.get("tab") as SubTab | null;
+  const action = searchParams.get("action");
+
+  const [tab, setTab] = useState<SubTab>(
+    initialTab && TABS.some((t) => t.key === initialTab) ? initialTab : "diary",
+  );
+  const [loading, setLoading] = useState(true);
+  const [diaries, setDiaries] = useState<DiaryItem[]>([]);
+  const [stages, setStages] = useState<GanttStageItem[]>([]);
+  const [rooms, setRooms] = useState<RoomOption[]>([]);
   const [checklists, setChecklists] = useState(DEMO_CHECKLISTS);
+
+  const loadData = useCallback(async () => {
+    try {
+      const [dRes, sRes, rRes] = await Promise.all([
+        fetch("/api/diaries"),
+        fetch("/api/stages"),
+        fetch("/api/rooms"),
+      ]);
+      const [dData, sData, rData] = await Promise.all([
+        dRes.json().catch(() => ({})),
+        sRes.json().catch(() => ({})),
+        rRes.json().catch(() => ({})),
+      ]);
+
+      if (dData.dbReady) {
+        setDiaries(Array.isArray(dData.diaries) ? dData.diaries : []);
+        setStages(Array.isArray(sData.stages) ? sData.stages : []);
+        setRooms(Array.isArray(rData.rooms) ? rData.rooms : []);
+      } else {
+        // 本地未配置数据库时回退展示示例数据
+        setDiaries(
+          DEMO_DIARIES.map((d) => ({
+            ...d,
+            roomId: null,
+            images: d.images.map((img, i) => ({ id: i + 1, ...img })),
+          })),
+        );
+        setStages(DEMO_STAGES);
+        setRooms([
+          { id: 1, name: "全屋" },
+          { id: 2, name: "客厅" },
+          { id: 3, name: "阳台" },
+          { id: 4, name: "厨房" },
+        ]);
+      }
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    loadData();
+  }, [loadData]);
 
   const totalBudget = DEMO_EXPENSES.reduce((s, e) => s + e.budgetAmount, 0);
   const totalPaid = DEMO_EXPENSES.reduce((s, e) => s + e.paidAmount, 0);
@@ -44,7 +105,7 @@ export default function StudioRenovationPage() {
           装修总控
         </h1>
         <p className="mt-1 text-[13px] text-muted">
-          甘特排期、预算账目、验收清单与商家比价一体化演示
+          管理施工日记、甘特排期、预算账目、验收清单与商家比价
         </p>
       </div>
 
@@ -66,7 +127,30 @@ export default function StudioRenovationPage() {
         ))}
       </div>
 
-      {tab === "gantt" && <GanttChart stages={DEMO_STAGES} />}
+      {loading && (tab === "diary" || tab === "gantt") ? (
+        <div className="rounded-xl border border-hairline bg-surface p-6 text-[13px] text-muted">
+          加载中...
+        </div>
+      ) : null}
+
+      {!loading && tab === "diary" && (
+        <DiaryManager
+          diaries={diaries}
+          stages={stages.map((s) => ({ id: s.id, name: s.name }))}
+          rooms={rooms}
+          autoOpenNew={action === "new-diary"}
+          onChanged={loadData}
+        />
+      )}
+
+      {!loading && tab === "gantt" && (
+        <GanttChart
+          stages={stages}
+          diaries={diaries}
+          editable
+          onChanged={loadData}
+        />
+      )}
 
       {tab === "budget" && (
         <div className="space-y-4">
@@ -183,5 +267,19 @@ export default function StudioRenovationPage() {
         </div>
       )}
     </div>
+  );
+}
+
+export default function StudioRenovationPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="rounded-xl border border-hairline bg-surface p-6 text-[13px] text-muted">
+          加载中...
+        </div>
+      }
+    >
+      <RenovationWorkspaceInner />
+    </Suspense>
   );
 }
