@@ -37,10 +37,9 @@ export async function GET() {
   }
 
   try {
-    await ensureDefaultStages();
     const authed = await isAdminAuthenticated();
     const db = getDb();
-    const rows = authed
+    let rows = authed
       ? await db
           .select()
           .from(stages)
@@ -50,6 +49,14 @@ export async function GET() {
           .from(stages)
           .where(eq(stages.isPublic, true))
           .orderBy(asc(stages.sortOrder), asc(stages.id));
+
+    if (rows.length === 0 && authed) {
+      await ensureDefaultStages();
+      rows = await db
+        .select()
+        .from(stages)
+        .orderBy(asc(stages.sortOrder), asc(stages.id));
+    }
 
     return NextResponse.json({ stages: rows, dbReady: true });
   } catch (error) {

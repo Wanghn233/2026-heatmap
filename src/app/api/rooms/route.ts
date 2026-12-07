@@ -10,10 +10,28 @@ export async function GET() {
   }
 
   try {
-    await ensureDefaultRooms();
     const db = getDb();
-    const list = await db.select().from(rooms).orderBy(asc(rooms.sortOrder), asc(rooms.id));
-    return NextResponse.json({ rooms: list, dbReady: true });
+    let list = await db
+      .select()
+      .from(rooms)
+      .orderBy(asc(rooms.sortOrder), asc(rooms.id));
+
+    if (list.length === 0) {
+      await ensureDefaultRooms();
+      list = await db
+        .select()
+        .from(rooms)
+        .orderBy(asc(rooms.sortOrder), asc(rooms.id));
+    }
+
+    return NextResponse.json(
+      { rooms: list, dbReady: true },
+      {
+        headers: {
+          "Cache-Control": "private, max-age=300, stale-while-revalidate=3600",
+        },
+      },
+    );
   } catch (error) {
     console.error("Rooms GET error:", error);
     return NextResponse.json({ error: "读取空间列表失败" }, { status: 500 });
