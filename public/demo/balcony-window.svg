@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 500">
+  <rect width="800" height="500" fill="#F2F4F6"/>
+  <rect x="90" y="76" width="620" height="320" fill="#FFFFFF" stroke="#14191F" stroke-width="4"/>
+  <line x1="245" y1="76" x2="245" y2="396" stroke="#14191F" stroke-width="3"/>
+  <line x1="555" y1="76" x2="555" y2="396" stroke="#14191F" stroke-width="3"/>
+  <rect x="258" y="89" width="284" height="294" fill="#E8F0FA" stroke="#1E56A0" stroke-width="2"/>
+  <line x1="276" y1="360" x2="524" y2="112" stroke="#1E56A0" stroke-width="1" stroke-opacity="0.35"/>
+  <line x1="330" y1="360" x2="524" y2="166" stroke="#1E56A0" stroke-width="1" stroke-opacity="0.35"/>
+  <rect x="104" y="90" width="128" height="292" fill="#F7F8F7" stroke="#5B6572" stroke-width="1.5"/>
+  <rect x="568" y="90" width="128" height="292" fill="#F7F8F7" stroke="#5B6572" stroke-width="1.5"/>
+  <line x1="90" y1="432" x2="710" y2="432" stroke="#1E56A0" stroke-width="1.5"/>
+  <line x1="90" y1="424" x2="90" y2="440" stroke="#1E56A0" stroke-width="1.5"/>
+  <line x1="710" y1="424" x2="710" y2="440" stroke="#1E56A0" stroke-width="1.5"/>
+  <text x="400" y="458" text-anchor="middle" font-family="sans-serif" font-size="14" fill="#1E56A0">断桥铝 108 系列 · 壁厚 2.0mm · 三玻两腔（总宽 4280mm）</text>
+</svg>

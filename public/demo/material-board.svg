@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 500">
+  <rect width="800" height="500" fill="#EEF1F3"/>
+  <rect x="80" y="70" width="200" height="300" rx="8" fill="#F7F8F7" stroke="#D5DCE2" stroke-width="2"/>
+  <rect x="300" y="70" width="200" height="300" rx="8" fill="#DCE2E8" stroke="#BAC4CE" stroke-width="2"/>
+  <rect x="520" y="70" width="200" height="300" rx="8" fill="#C4B6A6" stroke="#A69787" stroke-width="2"/>
+  <text x="180" y="410" text-anchor="middle" font-family="sans-serif" font-size="15" font-weight="600" fill="#14191F">墙面 · 建筑白</text>
+  <text x="180" y="434" text-anchor="middle" font-family="sans-serif" font-size="13" fill="#5B6572">立邦 NN0020-4</text>
+  <text x="400" y="410" text-anchor="middle" font-family="sans-serif" font-size="15" font-weight="600" fill="#14191F">地砖 · 浅水泥灰</text>
+  <text x="400" y="434" text-anchor="middle" font-family="sans-serif" font-size="13" fill="#5B6572">750×1500 柔光砖</text>
+  <text x="620" y="410" text-anchor="middle" font-family="sans-serif" font-size="15" font-weight="600" fill="#14191F">柜门 · 浅橡木纹</text>
+  <text x="620" y="434" text-anchor="middle" font-family="sans-serif" font-size="13" fill="#5B6572">爱格 H1145 同步木纹</text>
+</svg>
