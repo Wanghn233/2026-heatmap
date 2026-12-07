@@ -1,58 +1,100 @@
+import { Suspense } from "react";
+import { desc } from "drizzle-orm";
+import { getDb, isDatabaseConfigured } from "@/db";
+import { meals, weightRecords } from "@/db/schema";
+import {
+  HealthWorkspace,
+  type MealRecordItem,
+  type WeightRecordItem,
+} from "@/components/health-workspace";
+import { getSessionUser, getUserDisplayName } from "@/lib/auth";
 import { DEMO_WEIGHTS } from "@/lib/demo-data";
 
-export default function StudioWeightPage() {
-  const latest = DEMO_WEIGHTS[0];
-  const oldest = DEMO_WEIGHTS[DEMO_WEIGHTS.length - 1];
-  const delta = Number((latest.weightKg - oldest.weightKg).toFixed(1));
+export const dynamic = "force-dynamic";
+
+export default async function StudioWeightPage() {
+  const sessionUser = await getSessionUser();
+  const currentUserId = sessionUser?.userId ?? "user1";
+  const user1Name = getUserDisplayName("user1");
+  const user2Name = getUserDisplayName("user2");
+
+  let dbConnected = false;
+  let initialMeals: MealRecordItem[] = [];
+  let initialWeights: WeightRecordItem[] = DEMO_WEIGHTS.map((w) => ({
+    ...w,
+    userId: "user1",
+    source: "auto_push",
+  }));
+
+  if (isDatabaseConfigured()) {
+    try {
+      const db = getDb();
+      const [dbMeals, dbWeights] = await Promise.all([
+        db
+          .select()
+          .from(meals)
+          .orderBy(desc(meals.mealDate), desc(meals.createdAt))
+          .limit(100),
+        db
+          .select()
+          .from(weightRecords)
+          .orderBy(desc(weightRecords.measuredAt))
+          .limit(100),
+      ]);
+
+      dbConnected = true;
+      initialMeals = dbMeals.map((m) => ({
+        id: m.id,
+        userId: m.userId,
+        mealDate: m.mealDate,
+        mealType: m.mealType,
+        note: m.note,
+        calories: m.calories,
+        isShared: m.isShared,
+        photoUrl: m.mediaId ? `/api/media/${m.mediaId}/signed-url?raw=1` : null,
+      }));
+      initialWeights = dbWeights.map((w) => ({
+        id: w.id,
+        userId: w.userId,
+        weightKg: Number(w.weightKg),
+        impedance: w.impedance == null ? null : Number(w.impedance),
+        measuredDate: w.measuredDate,
+        measuredTime: w.measuredTime,
+        timeSlot: w.timeSlot,
+        source: w.source,
+      }));
+    } catch {
+      // Fallback gracefully
+    }
+  }
 
   return (
     <div className="space-y-5">
       <div className="border-b border-hairline pb-3">
         <h1 className="text-[22px] font-semibold tracking-[-0.025em] text-ink">
-          体重与体脂记录
+          饮食与体重
         </h1>
         <p className="mt-1 text-[13px] text-muted">
-          自动同步体脂秤记录，支持手动补充与趋势对比
+          三餐拍照自动压缩留存 · 双人体重与体脂变化追踪
         </p>
       </div>
 
-      <div className="grid grid-cols-2 gap-3">
-        <div className="rounded-xl border border-hairline bg-surface p-4">
-          <p className="text-[13px] text-muted">最新体重（晨起）</p>
-          <p className="mt-1 text-[22px] font-semibold text-ink tabular-nums">
-            {latest.weightKg} kg
-          </p>
-        </div>
-        <div className="rounded-xl border border-hairline bg-surface p-4">
-          <p className="text-[13px] text-muted">近 5 次变化</p>
-          <p className="mt-1 text-[22px] font-semibold text-done tabular-nums">
-            {delta > 0 ? `+${delta}` : delta} kg
-          </p>
-        </div>
-      </div>
-
-      <div className="overflow-hidden rounded-xl border border-hairline bg-surface">
-        <table className="w-full text-left text-[13px] tabular-nums">
-          <thead className="border-b border-hairline bg-subtle/60 text-muted">
-            <tr>
-              <th className="px-4 py-2.5 font-medium">日期</th>
-              <th className="px-4 py-2.5 font-medium">时间</th>
-              <th className="px-4 py-2.5 font-medium">体重</th>
-              <th className="px-4 py-2.5 font-medium">阻抗</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-hairline">
-            {DEMO_WEIGHTS.map((r) => (
-              <tr key={r.id}>
-                <td className="px-4 py-3 text-ink">{r.measuredDate}</td>
-                <td className="px-4 py-3 text-muted">{r.measuredTime.slice(0, 5)}</td>
-                <td className="px-4 py-3 font-medium text-ink">{r.weightKg} kg</td>
-                <td className="px-4 py-3 text-muted">{r.impedance ?? "-"} Ω</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+      <Suspense
+        fallback={
+          <div className="rounded-xl border border-hairline bg-surface p-6 text-[13px] text-muted">
+            加载中...
+          </div>
+        }
+      >
+        <HealthWorkspace
+          initialMeals={initialMeals}
+          initialWeights={initialWeights}
+          currentUserId={currentUserId}
+          user1Name={user1Name}
+          user2Name={user2Name}
+          dbConnected={dbConnected}
+        />
+      </Suspense>
     </div>
   );
 }

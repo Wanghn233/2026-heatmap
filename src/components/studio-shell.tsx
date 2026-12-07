@@ -13,8 +13,8 @@ import {
   NotebookPen,
   Plus,
   Receipt,
-  Scale,
   StickyNote,
+  Utensils,
 } from "lucide-react";
 import { BottomSheet } from "@/components/bottom-sheet";
 
@@ -32,7 +32,7 @@ const DESKTOP_GROUPS = [
       { href: "/studio", label: "今日总览", icon: LayoutDashboard, exact: true },
       { href: "/studio/year", label: "年度热力图", icon: CalendarDays },
       { href: "/studio/memos", label: "备忘录", icon: StickyNote },
-      { href: "/studio/weight", label: "体重记录", icon: Scale },
+      { href: "/studio/weight", label: "饮食与体重", icon: Utensils },
     ],
   },
   {
@@ -44,6 +44,12 @@ const DESKTOP_GROUPS = [
 ];
 
 const QUICK_ACTIONS = [
+  {
+    href: "/studio/weight?tab=meals&action=new-meal",
+    label: "拍一餐打卡",
+    desc: "拍照记录三餐，支持两人一起吃共享",
+    icon: Utensils,
+  },
   {
     href: "/studio/renovation?action=new-diary",
     label: "写施工日记",

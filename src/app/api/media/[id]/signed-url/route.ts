@@ -10,12 +10,12 @@ import {
 } from "@/lib/r2";
 
 export async function GET(
-  _request: Request,
+  request: Request,
   context: { params: Promise<{ id: string }> },
 ) {
   if (!isDatabaseConfigured() || !isR2Configured()) {
     return NextResponse.json(
-      { error: "数据库或 R2 尚未配置" },
+      { error: "存储服务尚未配置" },
       { status: 503 },
     );
   }
@@ -25,6 +25,9 @@ export async function GET(
   if (!Number.isInteger(mediaId) || mediaId <= 0) {
     return NextResponse.json({ error: "无效的媒体 ID" }, { status: 400 });
   }
+
+  const { searchParams } = new URL(request.url);
+  const rawRedirect = searchParams.get("raw") === "1";
 
   const db = getDb();
   const [asset] = await db
@@ -38,10 +41,9 @@ export async function GET(
   }
 
   if (asset.bucketType === "public" && asset.isPublic) {
-    return NextResponse.json({
-      url: getPublicAssetUrl(asset.objectKey),
-      expiresIn: null,
-    });
+    const publicUrl = getPublicAssetUrl(asset.objectKey);
+    if (rawRedirect) return NextResponse.redirect(publicUrl);
+    return NextResponse.json({ url: publicUrl, expiresIn: null });
   }
 
   const authed = await isAdminAuthenticated();
@@ -55,5 +57,6 @@ export async function GET(
     expiresInSeconds: 300,
   });
 
+  if (rawRedirect) return NextResponse.redirect(url);
   return NextResponse.json({ url, expiresIn: 300 });
 }

@@ -11,18 +11,26 @@ import {
   X,
 } from "lucide-react";
 import { BottomSheet } from "@/components/bottom-sheet";
-import {
-  DEMO_DAILY_TASKS,
-  DEMO_DAY_EMOJIS,
-  DEMO_MEMOS,
-  DEMO_TODAY,
-  type DemoMemo,
-  type DemoTask,
-} from "@/lib/demo-data";
+
+export type HeatmapTaskItem = {
+  id: number;
+  taskDate: string;
+  text: string;
+  status: "todo" | "done" | "giveup" | string;
+  stageName?: string | null;
+  memoId?: number | null;
+};
+
+export type HeatmapMemoItem = {
+  id: number;
+  title?: string | null;
+  content: string;
+  tags: string[];
+  memoDate: string | null;
+};
 
 const WEEKDAY_MAP = ["周日", "周一", "周二", "周三", "周四", "周五", "周六"];
 
-// 2026 法定节假日（沿用原 year 项目配置）
 const HOLIDAYS_2026: Record<string, string> = {
   "2026-01-01": "元旦",
   "2026-01-02": "元旦",
@@ -92,6 +100,14 @@ type DayCellMeta = {
   isToday: boolean;
 };
 
+function getLocalTodayYmd(): string {
+  const now = new Date();
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, "0");
+  const d = String(now.getDate()).padStart(2, "0");
+  return `${y}-${m}-${d}`;
+}
+
 function buildDecadeRows(year: number, today: string): DayCellMeta[][] {
   const days: DayCellMeta[] = [];
   const start = new Date(Date.UTC(year, 0, 1));
@@ -124,14 +140,6 @@ function buildDecadeRows(year: number, today: string): DayCellMeta[][] {
   return rows;
 }
 
-function getLocalTodayYmd(): string {
-  const now = new Date();
-  const y = now.getFullYear();
-  const m = String(now.getMonth() + 1).padStart(2, "0");
-  const d = String(now.getDate()).padStart(2, "0");
-  return `${y}-${m}-${d}`;
-}
-
 function getLunarStr(dateStr: string): string {
   try {
     const [y, m, d] = dateStr.split("-").map(Number);
@@ -159,22 +167,23 @@ function getLevelBgClass(level: number): string {
 }
 
 export function StudioHeatmap({
-  initialTasks = DEMO_DAILY_TASKS,
-  initialMemos = DEMO_MEMOS,
-  initialEmojis = DEMO_DAY_EMOJIS,
+  initialTasks,
+  initialMemos,
+  initialEmojis,
+  dbConnected = true,
 }: {
-  initialTasks?: DemoTask[];
-  initialMemos?: DemoMemo[];
-  initialEmojis?: Record<string, string>;
+  initialTasks: HeatmapTaskItem[];
+  initialMemos: HeatmapMemoItem[];
+  initialEmojis: Record<string, string>;
+  dbConnected?: boolean;
 }) {
-  const [todayStr, setTodayStr] = useState<string>(DEMO_TODAY);
-  const [tasks, setTasks] = useState<DemoTask[]>(initialTasks);
+  const [todayStr, setTodayStr] = useState<string>("2026-12-07");
+  const [tasks, setTasks] = useState<HeatmapTaskItem[]>(initialTasks);
   const [emojis, setEmojis] = useState<Record<string, string>>(initialEmojis);
   const [expanded, setExpanded] = useState(false);
   const [selectedDate, setSelectedDate] = useState<string | null>(null);
   const [newTaskText, setNewTaskText] = useState("");
 
-  // 使用浏览器本地当前日期，避免时区偏移导致高亮到昨天
   useEffect(() => {
     setTodayStr(getLocalTodayYmd());
   }, []);
@@ -185,12 +194,12 @@ export function StudioHeatmap({
     [displayYear, todayStr],
   );
 
-  // 折叠时严格显示：前两行 + 当前行 + 后两行（共 5 行，年初/年末边界自动补齐）
   const todayRowIndex = useMemo(() => {
     const idx = allRows.findIndex((row) => row.some((c) => c.isToday));
     return idx === -1 ? allRows.length - 1 : idx;
   }, [allRows]);
 
+  // 折叠时严格显示：前两行 + 当前行 + 后两行（共 5 行）
   const visibleRows = useMemo(() => {
     if (expanded) {
       return allRows.map((row, idx) => ({ row, rowNumber: idx + 1 }));
@@ -248,30 +257,78 @@ export function StudioHeatmap({
     [initialMemos, selectedDate],
   );
 
-  const toggleStatus = (id: number) => {
+  const toggleStatus = async (task: HeatmapTaskItem) => {
+    const nextStatus =
+      task.status === "giveup"
+        ? "todo"
+        : task.status === "done"
+          ? "todo"
+          : "done";
+
     setTasks((prev) =>
-      prev.map((t) =>
-        t.id === id
-          ? { ...t, status: t.status === "done" ? "todo" : "done" }
-          : t,
-      ),
+      prev.map((t) => (t.id === task.id ? { ...t, status: nextStatus } : t)),
     );
+
+    if (dbConnected) {
+      await fetch("/api/events", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id: task.id, status: nextStatus }),
+      }).catch(() => {});
+    }
   };
 
-  const giveUpOrDelete = (id: number) => {
-    setTasks((prev) => {
-      const target = prev.find((t) => t.id === id);
-      if (!target) return prev;
-      if (target.status === "giveup") {
-        return prev.filter((t) => t.id !== id);
+  const giveUpOrDelete = async (task: HeatmapTaskItem) => {
+    if (task.status === "giveup") {
+      setTasks((prev) => prev.filter((t) => t.id !== task.id));
+      if (dbConnected) {
+        await fetch(`/api/events?id=${task.id}`, { method: "DELETE" }).catch(
+          () => {},
+        );
       }
-      return prev.map((t) => (t.id === id ? { ...t, status: "giveup" } : t));
-    });
+      return;
+    }
+
+    setTasks((prev) =>
+      prev.map((t) => (t.id === task.id ? { ...t, status: "giveup" } : t)),
+    );
+    if (dbConnected) {
+      await fetch("/api/events", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id: task.id, status: "giveup" }),
+      }).catch(() => {});
+    }
   };
 
-  const addTask = (status: "todo" | "done") => {
-    const trimmed = newTaskText.trim();
+  const addTask = async (
+    status: "todo" | "done",
+    customText?: string,
+    memoId?: number,
+  ) => {
+    const trimmed = (customText ?? newTaskText).trim();
     if (!trimmed || !selectedDate) return;
+
+    if (!customText) setNewTaskText("");
+
+    if (dbConnected) {
+      const res = await fetch("/api/events", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          taskDate: selectedDate,
+          text: trimmed,
+          status,
+          memoId: memoId ?? null,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data.task) {
+        setTasks((prev) => [...prev, data.task]);
+        return;
+      }
+    }
+
     setTasks((prev) => [
       ...prev,
       {
@@ -279,41 +336,35 @@ export function StudioHeatmap({
         taskDate: selectedDate,
         text: trimmed,
         status,
+        memoId: memoId ?? null,
       },
     ]);
-    setNewTaskText("");
   };
 
-  const setDayEmoji = (date: string, emoji: string) => {
+  const setDayEmoji = async (date: string, emoji: string) => {
+    const cleaned = emoji.trim();
     setEmojis((prev) => {
       const next = { ...prev };
-      const cleaned = emoji.trim();
-      if (!cleaned) {
-        delete next[date];
-      } else {
-        next[date] = cleaned;
-      }
+      if (!cleaned) delete next[date];
+      else next[date] = cleaned;
       return next;
     });
+
+    if (dbConnected) {
+      await fetch("/api/events/emoji", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ taskDate: date, emoji: cleaned }),
+      }).catch(() => {});
+    }
   };
 
-  const convertMemoToTodo = (memo: DemoMemo) => {
-    if (!selectedDate) return;
-    setTasks((prev) => [
-      ...prev,
-      {
-        id: Date.now(),
-        taskDate: selectedDate,
-        text: memo.title || memo.content.slice(0, 28),
-        status: "todo",
-        memoId: memo.id,
-      },
-    ]);
-  };
+  const todayVisibleTasks = tasks.filter(
+    (t) => t.taskDate === todayStr && t.status !== "giveup",
+  );
 
   return (
     <div className="space-y-5">
-      {/* Top control strip */}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="text-[13px] text-muted">
           一年只是 36 个 10 天而已 · 当前显示
@@ -350,7 +401,6 @@ export function StudioHeatmap({
       {/* Vertical 10-per-row Decade Heatmap Card */}
       <div className="rounded-xl border border-hairline bg-surface p-3.5 md:p-5">
         <div className="mx-auto max-w-[420px]">
-          {/* Column numbers 1..10 */}
           <div className="mb-2 grid grid-cols-[28px_repeat(10,minmax(0,1fr))] items-center gap-1.5 text-center text-[12px] text-muted tabular-nums">
             <span />
             {Array.from({ length: 10 }, (_, i) => (
@@ -358,7 +408,6 @@ export function StudioHeatmap({
             ))}
           </div>
 
-          {/* Decade rows */}
           <div className="space-y-1.5">
             {visibleRows.map(({ row, rowNumber }) => (
               <div
@@ -380,7 +429,6 @@ export function StudioHeatmap({
                   else if (doneCount >= 2) level = 2;
                   else if (doneCount >= 1) level = 1;
 
-                  // Highlight border priority: Today > Holiday > Weekend
                   const borderStyle = cell.isToday
                     ? undefined
                     : cell.holiday
@@ -419,7 +467,6 @@ export function StudioHeatmap({
           </div>
         </div>
 
-        {/* Legend matching original year semantics */}
         <div className="mt-4 flex flex-wrap items-center justify-center gap-x-4 gap-y-2 border-t border-hairline pt-3 text-[12px] text-muted">
           <span className="inline-flex items-center gap-1">
             <span>Less</span>
@@ -465,14 +512,17 @@ export function StudioHeatmap({
             打开面板
           </button>
         </div>
-        <ul className="mt-2 divide-y divide-hairline">
-          {tasks
-            .filter((t) => t.taskDate === todayStr && t.status !== "giveup")
-            .map((t) => (
+        {todayVisibleTasks.length === 0 ? (
+          <p className="py-4 text-[13px] text-muted">
+            今日暂无安排，点右上角「今日」随时添加。
+          </p>
+        ) : (
+          <ul className="mt-2 divide-y divide-hairline">
+            {todayVisibleTasks.map((t) => (
               <li key={t.id} className="flex items-center gap-3 py-2.5">
                 <button
                   type="button"
-                  onClick={() => toggleStatus(t.id)}
+                  onClick={() => toggleStatus(t)}
                   aria-label="切换完成状态"
                   className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-md border transition-colors duration-150 ${
                     t.status === "done"
@@ -498,7 +548,8 @@ export function StudioHeatmap({
                 </div>
               </li>
             ))}
-        </ul>
+          </ul>
+        )}
       </div>
 
       {/* Day Task + Emoji Picker + Linked Memo Bottom Sheet */}
@@ -506,14 +557,11 @@ export function StudioHeatmap({
         open={Boolean(selectedDate)}
         onClose={() => setSelectedDate(null)}
         title={
-          selectedMeta
-            ? `${selectedMeta.date} ${selectedMeta.weekday}`
-            : ""
+          selectedMeta ? `${selectedMeta.date} ${selectedMeta.weekday}` : ""
         }
       >
         {selectedDate && selectedMeta && (
           <div className="space-y-5">
-            {/* Lunar + Holiday + Custom Emoji Input */}
             <div className="flex items-center justify-between gap-3 rounded-xl bg-subtle/60 p-3">
               <div className="flex items-center gap-3">
                 <input
@@ -553,7 +601,6 @@ export function StudioHeatmap({
               )}
             </div>
 
-            {/* One-tap Emoji Picker Row */}
             <div className="no-scrollbar flex items-center gap-1.5 overflow-x-auto pb-0.5">
               {QUICK_EMOJIS.map((em) => {
                 const active = emojis[selectedDate] === em;
@@ -576,7 +623,6 @@ export function StudioHeatmap({
               })}
             </div>
 
-            {/* Quick add bar */}
             <form
               onSubmit={(e) => {
                 e.preventDefault();
@@ -608,7 +654,6 @@ export function StudioHeatmap({
               </button>
             </form>
 
-            {/* TODO / DONE / GIVE UP sections */}
             {(["todo", "done", "giveup"] as const).map((statusKey) => {
               const group = dayTasks.filter((t) => t.status === statusKey);
               const label =
@@ -633,7 +678,7 @@ export function StudioHeatmap({
                         >
                           <button
                             type="button"
-                            onClick={() => toggleStatus(t.id)}
+                            onClick={() => toggleStatus(t)}
                             className="flex min-w-0 flex-1 items-center gap-2.5 text-left"
                           >
                             <span
@@ -659,7 +704,7 @@ export function StudioHeatmap({
                           </button>
                           <button
                             type="button"
-                            onClick={() => giveUpOrDelete(t.id)}
+                            onClick={() => giveUpOrDelete(t)}
                             title={
                               t.status === "giveup" ? "彻底删除" : "放弃此项"
                             }
@@ -675,7 +720,6 @@ export function StudioHeatmap({
               );
             })}
 
-            {/* Linked MEMO section */}
             <div className="space-y-2 border-t border-hairline pt-4">
               <h3 className="flex items-center gap-1.5 text-[13px] font-semibold text-accent">
                 <StickyNote className="h-4 w-4" />
@@ -706,7 +750,13 @@ export function StudioHeatmap({
                         </span>
                         <button
                           type="button"
-                          onClick={() => convertMemoToTodo(memo)}
+                          onClick={() =>
+                            addTask(
+                              "todo",
+                              memo.title || memo.content.slice(0, 28),
+                              memo.id,
+                            )
+                          }
                           className="text-[13px] font-medium text-accent"
                         >
                           转为当日 TODO
