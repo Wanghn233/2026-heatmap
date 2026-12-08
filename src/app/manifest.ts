@@ -1,11 +1,11 @@
 import type { MetadataRoute } from "next";
 
 export default function manifest(): MetadataRoute.Manifest {
-  const siteName = process.env.NEXT_PUBLIC_SITE_NAME || "筑家志 · 2026";
+  const siteName = process.env.NEXT_PUBLIC_SITE_NAME || "拾光志 · 2026";
   return {
     name: siteName,
-    short_name: "筑家志",
-    description: "装修进度甘特图、施工日记、年度热力图与个人备忘空间",
+    short_name: "拾光志",
+    description: "年度热力图、食记与体重、个人备忘与装修记录",
     start_url: "/",
     display: "standalone",
     orientation: "portrait",

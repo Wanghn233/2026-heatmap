@@ -5,6 +5,6 @@ export default function StudioLayout({
 }: {
   children: React.ReactNode;
 }) {
-  const siteName = process.env.NEXT_PUBLIC_SITE_NAME || "筑家志 · 2026";
+  const siteName = process.env.NEXT_PUBLIC_SITE_NAME || "拾光志 · 2026";
   return <StudioShell siteName={siteName}>{children}</StudioShell>;
 }

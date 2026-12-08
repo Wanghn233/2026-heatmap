@@ -12,7 +12,7 @@ const inter = Inter({
   display: "swap",
 });
 
-const siteName = process.env.NEXT_PUBLIC_SITE_NAME || "筑家志 · 2026";
+const siteName = process.env.NEXT_PUBLIC_SITE_NAME || "拾光志 · 2026";
 
 export const metadata: Metadata = {
   title: {
@@ -30,7 +30,7 @@ export const metadata: Metadata = {
   appleWebApp: {
     capable: true,
     statusBarStyle: "default",
-    title: "筑家志",
+    title: "拾光志",
   },
   formatDetection: {
     telephone: false,
