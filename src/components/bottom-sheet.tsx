@@ -13,7 +13,7 @@ type BottomSheetProps = {
 
 /**
  * Mobile-first Bottom Sheet with smooth slide/fade enter & exit transitions.
- * Supports `size="fullscreen"` for full-viewport mobile editors (e.g. diary composer).
+ * Supports `size="fullscreen"` for full-viewport mobile editors.
  */
 export function BottomSheet({
   open,
@@ -74,7 +74,7 @@ export function BottomSheet({
 
       {/* Panel slide */}
       <div
-        className={`relative z-10 flex w-full flex-col bg-surface pb-safe shadow-xl transition-[transform,opacity] duration-[220ms] ease-[cubic-bezier(0.22,1,0.36,1)] ${
+        className={`relative z-10 flex w-full flex-col overflow-hidden bg-surface pb-safe shadow-xl transition-[transform,opacity] duration-[220ms] ease-[cubic-bezier(0.22,1,0.36,1)] ${
           isFullscreen
             ? "h-dvh max-h-dvh rounded-none pt-safe md:w-[560px] md:border-l md:border-hairline md:pt-0"
             : "max-h-[88dvh] rounded-t-2xl border-t border-hairline md:h-dvh md:max-h-none md:w-[420px] md:rounded-none md:border-t-0 md:border-l"
@@ -85,7 +85,7 @@ export function BottomSheet({
         }`}
       >
         {!isFullscreen && (
-          <div className="flex justify-center pt-2.5 pb-1 md:hidden">
+          <div className="flex shrink-0 justify-center pt-2.5 pb-1 md:hidden">
             <span className="h-1 w-9 rounded-full bg-hairline" />
           </div>
         )}
@@ -104,7 +104,12 @@ export function BottomSheet({
           </button>
         </div>
 
-        <div className="flex-1 overflow-y-auto px-5 py-4">{children}</div>
+        <div
+          className="min-h-0 flex-1 touch-pan-y overflow-y-auto overscroll-contain px-5 py-4"
+          style={{ WebkitOverflowScrolling: "touch" }}
+        >
+          {children}
+        </div>
       </div>
     </div>
   );

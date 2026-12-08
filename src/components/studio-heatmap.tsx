@@ -628,7 +628,7 @@ export function StudioHeatmap({
                 value={newTaskText}
                 onChange={(e) => setNewTaskText(e.target.value)}
                 placeholder="做点什么呢..."
-                className="h-11 flex-1 rounded-lg border border-hairline bg-canvas px-3 text-[16px] text-ink outline-none focus:border-accent"
+                className="h-11 min-w-0 flex-1 rounded-lg border border-hairline bg-canvas px-3 text-[16px] text-ink outline-none focus:border-accent"
               />
               <button
                 type="button"
@@ -647,22 +647,25 @@ export function StudioHeatmap({
               </button>
             </form>
 
-            {(["todo", "done", "giveup"] as const).map((statusKey) => {
-              const group = dayTasks.filter((t) => t.status === statusKey);
-              const label =
-                statusKey === "todo"
-                  ? "TODO"
-                  : statusKey === "done"
-                    ? "DONE"
-                    : "GIVE UP";
-              return (
-                <div key={statusKey} className="space-y-1.5">
-                  <h3 className="text-[13px] font-semibold text-muted tabular-nums">
-                    {label}（{group.length}）
-                  </h3>
-                  {group.length === 0 ? (
-                    <p className="text-[13px] text-muted/70">暂无记录</p>
-                  ) : (
+            {dayTasks.length === 0 ? (
+              <p className="py-6 text-center text-[13px] text-muted">
+                今日无事
+              </p>
+            ) : (
+              (["todo", "done", "giveup"] as const).map((statusKey) => {
+                const group = dayTasks.filter((t) => t.status === statusKey);
+                if (group.length === 0) return null;
+                const label =
+                  statusKey === "todo"
+                    ? "TODO"
+                    : statusKey === "done"
+                      ? "DONE"
+                      : "GIVE UP";
+                return (
+                  <div key={statusKey} className="space-y-1.5">
+                    <h3 className="text-[13px] font-semibold text-muted tabular-nums">
+                      {label}（{group.length}）
+                    </h3>
                     <ul className="divide-y divide-hairline rounded-lg border border-hairline bg-canvas px-3">
                       {group.map((t) => (
                         <li
@@ -708,19 +711,17 @@ export function StudioHeatmap({
                         </li>
                       ))}
                     </ul>
-                  )}
-                </div>
-              );
-            })}
+                  </div>
+                );
+              })
+            )}
 
-            <div className="space-y-2 border-t border-hairline pt-4">
-              <h3 className="flex items-center gap-1.5 text-[13px] font-semibold text-accent">
-                <StickyNote className="h-4 w-4" />
-                <span>MEMO 关联备忘（{dayMemos.length}）</span>
-              </h3>
-              {dayMemos.length === 0 ? (
-                <p className="text-[13px] text-muted">暂无关联备忘</p>
-              ) : (
+            {dayMemos.length > 0 && (
+              <div className="space-y-2 border-t border-hairline pt-4">
+                <h3 className="flex items-center gap-1.5 text-[13px] font-semibold text-accent">
+                  <StickyNote className="h-4 w-4" />
+                  <span>MEMO 关联备忘（{dayMemos.length}）</span>
+                </h3>
                 <div className="space-y-2.5">
                   {dayMemos.map((memo) => (
                     <div
@@ -756,8 +757,8 @@ export function StudioHeatmap({
                     </div>
                   ))}
                 </div>
-              )}
-            </div>
+              </div>
+            )}
           </div>
         )}
       </BottomSheet>
