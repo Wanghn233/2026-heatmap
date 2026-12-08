@@ -19,6 +19,7 @@ import {
   type PhotoDraftItem,
 } from "@/components/multi-photo-picker";
 import { SocialBar } from "@/components/social-bar";
+import { useStudioUser } from "@/components/studio-user-context";
 import type { CommentItem, ReactionItem } from "@/lib/interactions";
 import { readLocalCache, writeLocalCache } from "@/lib/local-cache";
 
@@ -54,18 +55,23 @@ function addDays(ymd: string, days: number): string {
 }
 
 export function StudioMemos({
-  initialMemos,
-  currentUserId = "user1",
-  user1Name = "大宝贝",
-  user2Name = "小宝贝",
+  initialMemos = [],
+  currentUserId: propUserId,
+  user1Name: propUser1Name,
+  user2Name: propUser2Name,
   dbConnected = true,
 }: {
-  initialMemos: MemoItem[];
+  initialMemos?: MemoItem[];
   currentUserId?: "user1" | "user2";
   user1Name?: string;
   user2Name?: string;
   dbConnected?: boolean;
 }) {
+  const studioUser = useStudioUser();
+  const currentUserId = propUserId ?? studioUser.currentUserId;
+  const user1Name = propUser1Name ?? studioUser.user1Name;
+  const user2Name = propUser2Name ?? studioUser.user2Name;
+
   const [todayStr, setTodayStr] = useState("2026-12-07");
   const [memos, setMemos] = useState<MemoItem[]>(initialMemos);
   const [query, setQuery] = useState("");
@@ -86,14 +92,12 @@ export function StudioMemos({
 
   useEffect(() => {
     setTodayStr(getLocalTodayYmd());
-    if (!dbConnected) {
-      const cached = readLocalCache<MemoItem[]>("memos");
-      if (cached && cached.length > 0) setMemos(cached);
-    }
-  }, [dbConnected]);
+    const cached = readLocalCache<MemoItem[]>("memos");
+    if (cached && cached.length > 0) setMemos(cached);
+  }, []);
 
   useEffect(() => {
-    if (dbConnected) {
+    if (dbConnected && memos.length > 0) {
       writeLocalCache("memos", memos);
     }
   }, [dbConnected, memos]);
@@ -101,7 +105,6 @@ export function StudioMemos({
   useEffect(() => {
     if (!dbConnected) return;
     const syncLatest = async () => {
-      if (document.visibilityState !== "visible") return;
       try {
         const res = await fetch("/api/memos", { cache: "no-store" });
         if (!res.ok) return;
@@ -118,13 +121,18 @@ export function StudioMemos({
               ? prev
               : normalized,
           );
+          writeLocalCache("memos", normalized);
         }
       } catch {
         // Ignore offline errors
       }
     };
-    document.addEventListener("visibilitychange", syncLatest);
-    return () => document.removeEventListener("visibilitychange", syncLatest);
+    syncLatest();
+    const onVisible = () => {
+      if (document.visibilityState === "visible") syncLatest();
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => document.removeEventListener("visibilitychange", onVisible);
   }, [dbConnected]);
 
   const allTags = useMemo(() => {

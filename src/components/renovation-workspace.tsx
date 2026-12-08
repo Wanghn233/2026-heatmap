@@ -15,6 +15,7 @@ import {
   RoomManagerSheet,
   type ManagedRoom,
 } from "@/components/room-manager-sheet";
+import { readLocalCache, writeLocalCache } from "@/lib/local-cache";
 
 export type ExpenseItem = {
   id: number;
@@ -68,20 +69,20 @@ const EXPENSE_CATEGORIES = [
 ];
 
 export function RenovationWorkspace({
-  initialDiaries,
-  initialStages,
-  initialRooms,
-  initialExpenses,
-  initialChecklists,
-  initialQuotes,
+  initialDiaries = [],
+  initialStages = [],
+  initialRooms = [],
+  initialExpenses = [],
+  initialChecklists = [],
+  initialQuotes = [],
   dbConnected = true,
 }: {
-  initialDiaries: DiaryItem[];
-  initialStages: GanttStageItem[];
-  initialRooms: ManagedRoom[];
-  initialExpenses: ExpenseItem[];
-  initialChecklists: ChecklistItem[];
-  initialQuotes: QuoteItem[];
+  initialDiaries?: DiaryItem[];
+  initialStages?: GanttStageItem[];
+  initialRooms?: ManagedRoom[];
+  initialExpenses?: ExpenseItem[];
+  initialChecklists?: ChecklistItem[];
+  initialQuotes?: QuoteItem[];
   dbConnected?: boolean;
 }) {
   const searchParams = useSearchParams();
@@ -130,6 +131,52 @@ export function RenovationWorkspace({
       expTitleRef.current?.focus();
     }
   }, [initialTab, action]);
+
+  useEffect(() => {
+    const cached = readLocalCache<{
+      diaries: DiaryItem[];
+      stages: GanttStageItem[];
+      rooms: ManagedRoom[];
+      expenses: ExpenseItem[];
+      checklists: ChecklistItem[];
+      quotes: QuoteItem[];
+    }>("renovation");
+    if (cached) {
+      if (Array.isArray(cached.diaries)) setDiaries(cached.diaries);
+      if (Array.isArray(cached.stages)) {
+        setStages(cached.stages);
+        if (!chkStageId && cached.stages[0]) {
+          setChkStageId(String(cached.stages[0].id));
+        }
+      }
+      if (Array.isArray(cached.rooms)) setRooms(cached.rooms);
+      if (Array.isArray(cached.expenses)) setExpenses(cached.expenses);
+      if (Array.isArray(cached.checklists)) setChecklists(cached.checklists);
+      if (Array.isArray(cached.quotes)) setQuotes(cached.quotes);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
+    if (
+      dbConnected &&
+      (diaries.length > 0 ||
+        stages.length > 0 ||
+        rooms.length > 0 ||
+        expenses.length > 0 ||
+        checklists.length > 0 ||
+        quotes.length > 0)
+    ) {
+      writeLocalCache("renovation", {
+        diaries,
+        stages,
+        rooms,
+        expenses,
+        checklists,
+        quotes,
+      });
+    }
+  }, [dbConnected, diaries, stages, rooms, expenses, checklists, quotes]);
 
   const reloadRooms = useCallback(async () => {
     const rRes = await fetch("/api/rooms");
@@ -198,6 +245,36 @@ export function RenovationWorkspace({
       );
     }
   }, []);
+
+  useEffect(() => {
+    if (!dbConnected) return;
+    const syncAll = async () => {
+      try {
+        await Promise.all([
+          reloadDiariesAndStages(),
+          reloadRooms(),
+          reloadExpenses(),
+          reloadChecklists(),
+          reloadQuotes(),
+        ]);
+      } catch {
+        // Ignore offline errors
+      }
+    };
+    syncAll();
+    const onVisible = () => {
+      if (document.visibilityState === "visible") syncAll();
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => document.removeEventListener("visibilitychange", onVisible);
+  }, [
+    dbConnected,
+    reloadDiariesAndStages,
+    reloadRooms,
+    reloadExpenses,
+    reloadChecklists,
+    reloadQuotes,
+  ]);
 
   // Expense handlers
   const handleAddExpense = async (e: React.FormEvent) => {

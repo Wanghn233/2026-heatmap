@@ -19,6 +19,7 @@ import {
   type PhotoDraftItem,
 } from "@/components/multi-photo-picker";
 import { SocialBar } from "@/components/social-bar";
+import { useStudioUser } from "@/components/studio-user-context";
 import type { CommentItem, ReactionItem } from "@/lib/interactions";
 import { readLocalCache, writeLocalCache } from "@/lib/local-cache";
 import { calculateYunmaiMetrics } from "@/lib/yunmai-metrics";
@@ -88,20 +89,24 @@ function getAge(birthDate: string, measuredDate: string): number {
 }
 
 export function HealthWorkspace({
-  initialMeals,
-  initialWeights,
-  currentUserId,
-  user1Name,
-  user2Name,
+  initialMeals = [],
+  initialWeights = [],
+  currentUserId: propUserId,
+  user1Name: propUser1Name,
+  user2Name: propUser2Name,
   dbConnected = true,
 }: {
-  initialMeals: MealRecordItem[];
-  initialWeights: WeightRecordItem[];
-  currentUserId: "user1" | "user2";
-  user1Name: string;
-  user2Name: string;
+  initialMeals?: MealRecordItem[];
+  initialWeights?: WeightRecordItem[];
+  currentUserId?: "user1" | "user2";
+  user1Name?: string;
+  user2Name?: string;
   dbConnected?: boolean;
 }) {
+  const studioUser = useStudioUser();
+  const currentUserId = propUserId ?? studioUser.currentUserId;
+  const user1Name = propUser1Name ?? studioUser.user1Name;
+  const user2Name = propUser2Name ?? studioUser.user2Name;
   const searchParams = useSearchParams();
   const initialTab =
     searchParams.get("tab") === "weight" ? "weight" : "meals";
@@ -152,22 +157,20 @@ export function HealthWorkspace({
   }, [autoNewMeal]);
 
   useEffect(() => {
-    if (!dbConnected) {
-      const cachedMeals = readLocalCache<MealRecordItem[]>("meals");
-      const cachedWeights = readLocalCache<WeightRecordItem[]>("weights");
-      if (cachedMeals && cachedMeals.length > 0) setMeals(cachedMeals);
-      if (cachedWeights && cachedWeights.length > 0) setWeights(cachedWeights);
-    }
-  }, [dbConnected]);
+    const cachedMeals = readLocalCache<MealRecordItem[]>("meals");
+    const cachedWeights = readLocalCache<WeightRecordItem[]>("weights");
+    if (cachedMeals && cachedMeals.length > 0) setMeals(cachedMeals);
+    if (cachedWeights && cachedWeights.length > 0) setWeights(cachedWeights);
+  }, []);
 
   useEffect(() => {
-    if (dbConnected) {
+    if (dbConnected && meals.length > 0) {
       writeLocalCache("meals", meals);
     }
   }, [dbConnected, meals]);
 
   useEffect(() => {
-    if (dbConnected) {
+    if (dbConnected && weights.length > 0) {
       writeLocalCache("weights", weights);
     }
   }, [dbConnected, weights]);
@@ -175,24 +178,55 @@ export function HealthWorkspace({
   useEffect(() => {
     if (!dbConnected) return;
     const syncLatest = async () => {
-      if (document.visibilityState !== "visible") return;
       try {
-        const res = await fetch("/api/meals", { cache: "no-store" });
-        if (!res.ok) return;
-        const data = await res.json().catch(() => ({}));
-        if (data.dbReady && Array.isArray(data.meals)) {
-          setMeals((prev) =>
-            JSON.stringify(prev) === JSON.stringify(data.meals)
-              ? prev
-              : data.meals,
-          );
+        const [mealsRes, weightRes] = await Promise.all([
+          fetch("/api/meals", { cache: "no-store" }),
+          fetch("/api/weight?limit=100", { cache: "no-store" }),
+        ]);
+        if (mealsRes.ok) {
+          const data = await mealsRes.json().catch(() => ({}));
+          if (data.dbReady && Array.isArray(data.meals)) {
+            setMeals((prev) =>
+              JSON.stringify(prev) === JSON.stringify(data.meals)
+                ? prev
+                : data.meals,
+            );
+            writeLocalCache("meals", data.meals);
+          }
+        }
+        if (weightRes.ok) {
+          const wData = await weightRes.json().catch(() => ({}));
+          if (Array.isArray(wData.records)) {
+            const normalized: WeightRecordItem[] = wData.records.map(
+              (r: Record<string, unknown>) => ({
+                id: Number(r.id),
+                userId: (r.userId as string | null) ?? null,
+                weightKg: Number(r.weightKg),
+                impedance: r.impedance == null ? null : Number(r.impedance),
+                measuredDate: String(r.measuredDate),
+                measuredTime: String(r.measuredTime),
+                timeSlot: String(r.timeSlot),
+                source: String(r.source ?? "auto_push"),
+              }),
+            );
+            setWeights((prev) =>
+              JSON.stringify(prev) === JSON.stringify(normalized)
+                ? prev
+                : normalized,
+            );
+            writeLocalCache("weights", normalized);
+          }
         }
       } catch {
         // Ignore offline errors
       }
     };
-    document.addEventListener("visibilitychange", syncLatest);
-    return () => document.removeEventListener("visibilitychange", syncLatest);
+    syncLatest();
+    const onVisible = () => {
+      if (document.visibilityState === "visible") syncLatest();
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => document.removeEventListener("visibilitychange", onVisible);
   }, [dbConnected]);
 
   const userName = (uid: string | null) =>

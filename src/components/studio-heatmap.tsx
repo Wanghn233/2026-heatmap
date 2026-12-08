@@ -168,18 +168,19 @@ function getLevelBgClass(level: number): string {
 }
 
 export function StudioHeatmap({
-  initialTasks,
-  initialMemos,
-  initialEmojis,
+  initialTasks = [],
+  initialMemos = [],
+  initialEmojis = {},
   dbConnected = true,
 }: {
-  initialTasks: HeatmapTaskItem[];
-  initialMemos: HeatmapMemoItem[];
-  initialEmojis: Record<string, string>;
+  initialTasks?: HeatmapTaskItem[];
+  initialMemos?: HeatmapMemoItem[];
+  initialEmojis?: Record<string, string>;
   dbConnected?: boolean;
 }) {
   const [todayStr, setTodayStr] = useState<string>("2026-12-07");
   const [tasks, setTasks] = useState<HeatmapTaskItem[]>(initialTasks);
+  const [memos, setMemos] = useState<HeatmapMemoItem[]>(initialMemos);
   const [emojis, setEmojis] = useState<Record<string, string>>(initialEmojis);
   const [expanded, setExpanded] = useState(false);
   const [selectedDate, setSelectedDate] = useState<string | null>(null);
@@ -187,43 +188,67 @@ export function StudioHeatmap({
 
   useEffect(() => {
     setTodayStr(getLocalTodayYmd());
-    if (!dbConnected) {
-      const cached = readLocalCache<{
-        tasks: HeatmapTaskItem[];
-        emojis: Record<string, string>;
-      }>("heatmap");
-      if (cached) {
-        setTasks(cached.tasks);
+    const cached = readLocalCache<{
+      tasks: HeatmapTaskItem[];
+      emojis: Record<string, string>;
+      memos?: HeatmapMemoItem[];
+    }>("heatmap");
+    if (cached) {
+      if (Array.isArray(cached.tasks)) setTasks(cached.tasks);
+      if (cached.emojis && typeof cached.emojis === "object") {
         setEmojis(cached.emojis);
       }
+      if (Array.isArray(cached.memos)) setMemos(cached.memos);
     }
-  }, [dbConnected]);
+  }, []);
 
   useEffect(() => {
-    if (dbConnected) {
-      writeLocalCache("heatmap", { tasks, emojis });
+    if (dbConnected && (tasks.length > 0 || Object.keys(emojis).length > 0 || memos.length > 0)) {
+      writeLocalCache("heatmap", { tasks, emojis, memos });
     }
-  }, [dbConnected, tasks, emojis]);
+  }, [dbConnected, tasks, emojis, memos]);
 
   useEffect(() => {
     if (!dbConnected) return;
     const syncLatest = async () => {
-      if (document.visibilityState !== "visible") return;
       try {
-        const res = await fetch("/api/events", { cache: "no-store" });
-        if (!res.ok) return;
-        const data = await res.json().catch(() => ({}));
-        if (data.dbReady && Array.isArray(data.tasks)) {
-          setTasks((prev) =>
-            JSON.stringify(prev) === JSON.stringify(data.tasks)
-              ? prev
-              : data.tasks,
-          );
-          if (data.emojis && typeof data.emojis === "object") {
-            setEmojis((prev) =>
-              JSON.stringify(prev) === JSON.stringify(data.emojis)
+        const [eventsRes, memosRes] = await Promise.all([
+          fetch("/api/events", { cache: "no-store" }),
+          fetch("/api/memos", { cache: "no-store" }),
+        ]);
+        if (eventsRes.ok) {
+          const data = await eventsRes.json().catch(() => ({}));
+          if (data.dbReady && Array.isArray(data.tasks)) {
+            setTasks((prev) =>
+              JSON.stringify(prev) === JSON.stringify(data.tasks)
                 ? prev
-                : data.emojis,
+                : data.tasks,
+            );
+            if (data.emojis && typeof data.emojis === "object") {
+              setEmojis((prev) =>
+                JSON.stringify(prev) === JSON.stringify(data.emojis)
+                  ? prev
+                  : data.emojis,
+              );
+            }
+          }
+        }
+        if (memosRes.ok) {
+          const mData = await memosRes.json().catch(() => ({}));
+          if (mData.dbReady && Array.isArray(mData.memos)) {
+            const datedMemos: HeatmapMemoItem[] = mData.memos
+              .filter((m: HeatmapMemoItem) => Boolean(m.memoDate))
+              .map((m: HeatmapMemoItem) => ({
+                id: m.id,
+                title: m.title,
+                content: m.content,
+                tags: m.tags ?? [],
+                memoDate: m.memoDate,
+              }));
+            setMemos((prev) =>
+              JSON.stringify(prev) === JSON.stringify(datedMemos)
+                ? prev
+                : datedMemos,
             );
           }
         }
@@ -231,8 +256,13 @@ export function StudioHeatmap({
         // Ignore offline errors
       }
     };
-    document.addEventListener("visibilitychange", syncLatest);
-    return () => document.removeEventListener("visibilitychange", syncLatest);
+
+    syncLatest();
+    const onVisible = () => {
+      if (document.visibilityState === "visible") syncLatest();
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => document.removeEventListener("visibilitychange", onVisible);
   }, [dbConnected]);
 
   const displayYear = Number(todayStr.slice(0, 4)) || 2026;
@@ -273,14 +303,14 @@ export function StudioHeatmap({
       if (t.status === "todo") cur.todo += 1;
       map.set(t.taskDate, cur);
     }
-    for (const m of initialMemos) {
+    for (const m of memos) {
       if (!m.memoDate) continue;
       const cur = map.get(m.memoDate) ?? { done: 0, todo: 0, memos: 0 };
       cur.memos += 1;
       map.set(m.memoDate, cur);
     }
     return map;
-  }, [tasks, initialMemos]);
+  }, [tasks, memos]);
 
   const selectedMeta = useMemo(() => {
     if (!selectedDate) return null;
@@ -299,9 +329,9 @@ export function StudioHeatmap({
   const dayMemos = useMemo(
     () =>
       selectedDate
-        ? initialMemos.filter((m) => m.memoDate === selectedDate)
+        ? memos.filter((m) => m.memoDate === selectedDate)
         : [],
-    [initialMemos, selectedDate],
+    [memos, selectedDate],
   );
 
   const toggleStatus = async (task: HeatmapTaskItem) => {
