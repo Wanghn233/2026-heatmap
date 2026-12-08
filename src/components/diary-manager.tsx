@@ -272,11 +272,8 @@ export function DiaryManager({
       </div>
 
       {diaries.length === 0 ? (
-        <div className="rounded-xl border border-hairline bg-surface p-8 text-center">
-          <p className="text-[15px] font-medium text-ink">还没有施工日记</p>
-          <p className="mt-1 text-[13px] text-muted">
-            点击右上角「写日记」，记录第一次量房、拆改或现场照片。
-          </p>
+        <div className="rounded-xl border border-hairline bg-surface p-8 text-center text-[13px] text-muted">
+          暂无施工日记
         </div>
       ) : (
         <div className="divide-y divide-hairline rounded-xl border border-hairline bg-surface px-4">
@@ -429,7 +426,7 @@ export function DiaryManager({
           <div className="space-y-2.5">
             <div className="flex items-center justify-between">
               <span className="text-[13px] font-medium text-muted">
-                现场照片（自动压缩优化）
+                现场照片
               </span>
               <button
                 type="button"

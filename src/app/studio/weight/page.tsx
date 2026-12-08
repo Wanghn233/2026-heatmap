@@ -74,9 +74,6 @@ export default async function StudioWeightPage() {
         <h1 className="text-[22px] font-semibold tracking-[-0.025em] text-ink">
           饮食与体重
         </h1>
-        <p className="mt-1 text-[13px] text-muted">
-          三餐拍照自动压缩留存 · 双人体重与体脂变化追踪
-        </p>
       </div>
 
       <Suspense

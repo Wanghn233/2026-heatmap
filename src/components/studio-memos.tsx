@@ -165,14 +165,14 @@ export function StudioMemos({
           type="text"
           value={draftTitle}
           onChange={(e) => setDraftTitle(e.target.value)}
-          placeholder="标题（可选，学习笔记建议填标题）"
+          placeholder="标题（可选）"
           className="w-full bg-transparent text-[16px] font-medium text-ink outline-none placeholder:text-muted/70"
         />
         <textarea
           rows={3}
           value={draftContent}
           onChange={(e) => setDraftContent(e.target.value)}
-          placeholder="随手记一条，输入 #标签 自动归类..."
+          placeholder="写点什么... 支持 #标签"
           className="mt-2 w-full resize-none bg-transparent text-[16px] text-ink outline-none placeholder:text-muted/70"
         />
 

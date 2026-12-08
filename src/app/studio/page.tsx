@@ -89,21 +89,20 @@ export default async function StudioHomePage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex items-baseline justify-between border-b border-hairline pb-3">
-        <div>
-          <h1 className="text-[22px] font-semibold tracking-[-0.025em] text-ink">
+      <div className="flex items-center justify-between gap-3 border-b border-hairline pb-3">
+        <div className="min-w-0">
+          <h1 className="truncate text-[22px] font-semibold tracking-[-0.025em] text-ink">
             {sessionUser ? `你好，${sessionUser.displayName}` : "今日工作台"}
           </h1>
           <p className="mt-1 text-[13px] text-muted tabular-nums">
-            {today} · 今日任务 {todayDone}/{todayTotal} · 三餐已打卡{" "}
-            {todayMealsCount} 顿
+            {today} · 任务 {todayDone}/{todayTotal} · 三餐 {todayMealsCount} 顿
           </p>
         </div>
         <Link
           href="/studio/weight"
-          className="inline-flex h-10 items-center gap-1.5 rounded-lg border border-hairline bg-surface px-3 text-[13px] font-medium text-ink tabular-nums transition-colors duration-150 hover:border-accent"
+          className="inline-flex h-10 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border border-hairline bg-surface px-3 text-[13px] font-medium text-ink tabular-nums transition-colors duration-150 hover:border-accent"
         >
-          <Utensils className="h-4 w-4 text-accent" />
+          <Utensils className="h-4 w-4 shrink-0 text-accent" />
           <span>
             {latestWeightKg != null ? `${latestWeightKg.toFixed(1)} kg` : "饮食与体重"}
           </span>
@@ -145,25 +144,25 @@ export default async function StudioHomePage() {
           <p className="mt-1 text-[15px] font-semibold text-ink tabular-nums">
             已完成 {todayDone} 项 · 待办 {Math.max(todayTotal - todayDone, 0)} 项
           </p>
-          <p className="mt-1 text-[13px] text-done">点击进入年度热力图</p>
+          <p className="mt-1 text-[13px] text-done">年度热力图</p>
         </Link>
       </div>
 
       <section className="space-y-3">
         <div className="flex items-baseline justify-between">
-          <h2 className="text-[18px] font-semibold text-ink">置顶备忘与知识</h2>
+          <h2 className="text-[18px] font-semibold text-ink">置顶备忘</h2>
           <Link
             href="/studio/memos"
             className="inline-flex items-center gap-1 text-[13px] font-medium text-accent"
           >
-            <span>全部备忘</span>
+            <span>全部</span>
             <ArrowRight className="h-3.5 w-3.5" />
           </Link>
         </div>
 
         {pinnedMemos.length === 0 ? (
           <div className="rounded-xl border border-hairline bg-surface p-5 text-[13px] text-muted">
-            暂无置顶备忘录，可以在备忘录里把常用尺寸、色号或验收要点置顶在这里。
+            暂无置顶备忘
           </div>
         ) : (
           <div className="divide-y divide-hairline rounded-xl border border-hairline bg-surface px-4">

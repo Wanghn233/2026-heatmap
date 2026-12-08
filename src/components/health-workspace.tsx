@@ -392,11 +392,8 @@ export function HealthWorkspace({
           </div>
 
           {mealsByDate.length === 0 ? (
-            <div className="rounded-xl border border-hairline bg-surface p-8 text-center">
-              <p className="text-[15px] font-medium text-ink">还没有三餐打卡记录</p>
-              <p className="mt-1 text-[13px] text-muted">
-                点右上角「拍一餐」，随手拍下今天吃了什么，支持两人一起吃共享记录。
-              </p>
+            <div className="rounded-xl border border-hairline bg-surface p-8 text-center text-[13px] text-muted">
+              暂无三餐记录
             </div>
           ) : (
             <div className="space-y-5">
@@ -471,7 +468,7 @@ export function HealthWorkspace({
 
           {weights.length === 0 ? (
             <div className="rounded-xl border border-hairline bg-surface p-8 text-center text-[13px] text-muted">
-              暂无体重记录，等待自动同步或点击右上角「记体重」手动添加。
+              暂无体重记录
             </div>
           ) : (
             <div className="divide-y divide-hairline rounded-xl border border-hairline bg-surface px-4">
@@ -633,7 +630,7 @@ export function HealthWorkspace({
           {/* Meal photo capture (auto 300KB WebP private upload) */}
           <div className="space-y-2">
             <span className="block text-[13px] font-medium text-muted">
-              美食照片（自动压缩优化，仅两人可见）
+              照片
             </span>
             {mealPhoto ? (
               <div className="relative overflow-hidden rounded-xl border border-hairline bg-subtle">

@@ -72,9 +72,6 @@ export default async function StudioYearPage() {
         <h1 className="text-[22px] font-semibold tracking-[-0.025em] text-ink">
           年度热力图
         </h1>
-        <p className="mt-1 text-[13px] text-muted">
-          点击任意日期格子管理当日任务、图标与关联备忘
-        </p>
       </div>
 
       <StudioHeatmap

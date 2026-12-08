@@ -102,7 +102,7 @@ export default function LoginPage() {
           解锁个人工作台
         </h1>
         <p className="mt-1 text-[13px] text-muted">
-          管理施工日记、甘特图排期、年度热力图、备忘录与私有合同档案。
+          输入密码进入个人工作台
         </p>
 
         <Suspense fallback={<div className="mt-6 h-32" />}>

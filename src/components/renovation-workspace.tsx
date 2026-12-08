@@ -361,19 +361,14 @@ export function RenovationWorkspace({
 
   return (
     <div className="space-y-5">
-      <div className="flex items-start justify-between gap-3 border-b border-hairline pb-3">
-        <div>
-          <h1 className="text-[22px] font-semibold tracking-[-0.025em] text-ink">
-            装修总控
-          </h1>
-          <p className="mt-1 text-[13px] text-muted">
-            管理施工日记、甘特排期、预算账目、验收清单与商家比价
-          </p>
-        </div>
+      <div className="flex items-center justify-between gap-3 border-b border-hairline pb-3">
+        <h1 className="text-[22px] font-semibold tracking-[-0.025em] text-ink">
+          装修总控
+        </h1>
         <button
           type="button"
           onClick={() => setRoomSheetOpen(true)}
-          className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-lg border border-hairline bg-surface px-3 text-[13px] font-medium text-ink transition-colors duration-150 hover:border-accent"
+          className="inline-flex h-10 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border border-hairline bg-surface px-3 text-[13px] font-medium text-ink transition-colors duration-150 hover:border-accent"
         >
           <SlidersHorizontal className="h-4 w-4 text-accent" />
           <span>管理空间</span>
@@ -455,7 +450,7 @@ export function RenovationWorkspace({
 
           {expenses.length === 0 ? (
             <div className="rounded-xl border border-hairline bg-surface p-8 text-center text-[13px] text-muted">
-              还没有记账记录，点击右上角「记一笔账」开始追踪预算。
+              暂无账目记录
             </div>
           ) : (
             <div className="divide-y divide-hairline rounded-xl border border-hairline bg-surface px-4">
@@ -517,7 +512,7 @@ export function RenovationWorkspace({
 
           {checklists.length === 0 ? (
             <div className="rounded-xl border border-hairline bg-surface p-8 text-center text-[13px] text-muted">
-              暂无验收清单，点击右上角「新增验收项」按阶段添加必查要点。
+              暂无验收项
             </div>
           ) : (
             <div className="divide-y divide-hairline rounded-xl border border-hairline bg-surface px-4">
@@ -593,7 +588,7 @@ export function RenovationWorkspace({
 
           {quotes.length === 0 ? (
             <div className="rounded-xl border border-hairline bg-surface p-8 text-center text-[13px] text-muted">
-              暂无商家比价记录，点击右上角「新增比价」横向对比不同方案。
+              暂无比价记录
             </div>
           ) : (
             <div className="space-y-3">

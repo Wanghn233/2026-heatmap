@@ -365,21 +365,18 @@ export function StudioHeatmap({
 
   return (
     <div className="space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="text-[13px] text-muted">
-          一年只是 36 个 10 天而已 · 当前显示
-          {expanded ? `全年 ${allRows.length} 行` : "近 5 行"}
-        </p>
-        <div className="flex items-center gap-2">
+      <div className="flex items-center justify-between gap-2">
+        <p className="text-[13px] text-muted">一年只是 36 个 10 天而已</p>
+        <div className="flex shrink-0 items-center gap-2">
           <button
             type="button"
             onClick={() => setExpanded((v) => !v)}
-            className="inline-flex h-9 items-center gap-1 rounded-lg border border-hairline bg-surface px-3 text-[13px] font-medium text-ink transition-colors duration-150 hover:border-accent"
+            className="inline-flex h-9 shrink-0 items-center gap-1 whitespace-nowrap rounded-lg border border-hairline bg-surface px-3 text-[13px] font-medium text-ink transition-colors duration-150 hover:border-accent"
           >
             {expanded ? (
               <>
                 <ChevronUp className="h-4 w-4" />
-                <span>收起近 5 行</span>
+                <span>收起</span>
               </>
             ) : (
               <>
@@ -513,9 +510,7 @@ export function StudioHeatmap({
           </button>
         </div>
         {todayVisibleTasks.length === 0 ? (
-          <p className="py-4 text-[13px] text-muted">
-            今日暂无安排，点右上角「今日」随时添加。
-          </p>
+          <p className="py-4 text-[13px] text-muted">今日无事</p>
         ) : (
           <ul className="mt-2 divide-y divide-hairline">
             {todayVisibleTasks.map((t) => (
@@ -585,9 +580,7 @@ export function StudioHeatmap({
                       <span className="ml-2 text-[#ef4444]">班</span>
                     )}
                   </p>
-                  <p className="mt-0.5 text-muted">
-                    输入或下方点选 Emoji 显示在热力图格子上
-                  </p>
+
                 </div>
               </div>
               {emojis[selectedDate] && (
@@ -726,9 +719,7 @@ export function StudioHeatmap({
                 <span>MEMO 关联备忘（{dayMemos.length}）</span>
               </h3>
               {dayMemos.length === 0 ? (
-                <p className="text-[13px] text-muted">
-                  当天暂无绑定日期的备忘录。在备忘录里点快捷日期即可同步到这里。
-                </p>
+                <p className="text-[13px] text-muted">暂无关联备忘</p>
               ) : (
                 <div className="space-y-2.5">
                   {dayMemos.map((memo) => (
