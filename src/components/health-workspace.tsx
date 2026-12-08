@@ -5,12 +5,12 @@ import { useSearchParams } from "next/navigation";
 import {
   ChevronDown,
   ChevronUp,
+  Flame,
+  ImagePlus,
   MapPin,
-  Plus,
   Trash2,
   Users,
 } from "lucide-react";
-import { BottomSheet } from "@/components/bottom-sheet";
 import { LocationPicker } from "@/components/location-picker";
 import {
   MultiPhotoPicker,
@@ -42,6 +42,13 @@ export type WeightRecordItem = {
   timeSlot: string;
   source: string;
 };
+
+const MEAL_TYPES = [
+  { id: "breakfast", label: "早餐" },
+  { id: "lunch", label: "午餐" },
+  { id: "dinner", label: "晚餐" },
+  { id: "snack", label: "加餐" },
+] as const;
 
 const MEAL_TYPE_LABELS: Record<string, string> = {
   breakfast: "早餐",
@@ -101,8 +108,7 @@ export function HealthWorkspace({
   >("all");
   const [expandedWeightId, setExpandedWeightId] = useState<number | null>(null);
 
-  // Add Meal Bottom Sheet
-  const [mealSheetOpen, setMealSheetOpen] = useState(false);
+  // Inline Meal Composer State
   const [mealDate, setMealDate] = useState(getLocalTodayYmd);
   const [mealType, setMealType] = useState<
     "breakfast" | "lunch" | "dinner" | "snack"
@@ -112,15 +118,17 @@ export function HealthWorkspace({
   const [mealLocation, setMealLocation] = useState("");
   const [mealShared, setMealShared] = useState(false);
   const [mealPhotos, setMealPhotos] = useState<PhotoDraftItem[]>([]);
+  const [showMealPhotos, setShowMealPhotos] = useState(true);
+  const [showMealLocation, setShowMealLocation] = useState(false);
+  const [showMealCalories, setShowMealCalories] = useState(false);
   const [mealUploadProgress, setMealUploadProgress] = useState<string | null>(
     null,
   );
   const [savingMeal, setSavingMeal] = useState(false);
   const [mealError, setMealError] = useState<string | null>(null);
-  const autoOpenedRef = useRef(false);
+  const mealNoteRef = useRef<HTMLInputElement | null>(null);
 
-  // Add Weight Bottom Sheet
-  const [weightSheetOpen, setWeightSheetOpen] = useState(false);
+  // Inline Weight Composer State
   const [wKg, setWKg] = useState("");
   const [wImp, setWImp] = useState("");
   const [wDate, setWDate] = useState(getLocalTodayYmd);
@@ -129,10 +137,9 @@ export function HealthWorkspace({
   const [weightError, setWeightError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (autoNewMeal && !autoOpenedRef.current) {
-      autoOpenedRef.current = true;
+    if (autoNewMeal) {
       setTab("meals");
-      setMealSheetOpen(true);
+      mealNoteRef.current?.focus();
     }
   }, [autoNewMeal]);
 
@@ -153,14 +160,6 @@ export function HealthWorkspace({
     }
     return Array.from(map.entries());
   }, [filteredMeals]);
-
-  const closeMealSheet = () => {
-    revokeLocalPhotoItems(mealPhotos);
-    setMealPhotos([]);
-    setMealUploadProgress(null);
-    setMealError(null);
-    setMealSheetOpen(false);
-  };
 
   const handleSaveMeal = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -223,11 +222,14 @@ export function HealthWorkspace({
         ]);
       }
 
+      revokeLocalPhotoItems(mealPhotos);
+      setMealPhotos([]);
       setMealNote("");
       setMealCalories("");
       setMealLocation("");
       setMealShared(false);
-      closeMealSheet();
+      setShowMealLocation(false);
+      setShowMealCalories(false);
     } catch (err) {
       setMealUploadProgress(null);
       setMealError(err instanceof Error ? err.message : "网络异常，请稍后重试");
@@ -289,7 +291,6 @@ export function HealthWorkspace({
       }
       setWKg("");
       setWImp("");
-      setWeightSheetOpen(false);
     } catch {
       setWeightError("网络异常，请稍后重试");
     } finally {
@@ -357,24 +358,162 @@ export function HealthWorkspace({
             体重趋势
           </button>
         </div>
-
-        <button
-          type="button"
-          onClick={() =>
-            tab === "meals"
-              ? setMealSheetOpen(true)
-              : setWeightSheetOpen(true)
-          }
-          className="inline-flex h-10 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg bg-accent px-3.5 text-[13px] font-medium text-white"
-        >
-          <Plus className="h-4 w-4" />
-          <span>{tab === "meals" ? "拍一餐" : "记体重"}</span>
-        </button>
       </div>
 
       {/* MEALS TAB */}
       {tab === "meals" && (
-        <div key="meals" className="animate-tab-enter space-y-4">
+        <div key="meals" className="animate-tab-enter space-y-5">
+          {/* Inline Meal Composer Card (Memos style) */}
+          <form
+            onSubmit={handleSaveMeal}
+            className="rounded-xl border border-hairline bg-surface p-4"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5">
+                {MEAL_TYPES.map((mt) => (
+                  <button
+                    key={mt.id}
+                    type="button"
+                    onClick={() => setMealType(mt.id)}
+                    className={`h-8 rounded-md border px-2.5 text-[13px] font-medium transition-colors duration-150 ${
+                      mealType === mt.id
+                        ? "border-accent bg-accent-soft text-accent"
+                        : "border-hairline bg-canvas text-muted hover:text-ink"
+                    }`}
+                  >
+                    {mt.label}
+                  </button>
+                ))}
+              </div>
+              <input
+                type="date"
+                required
+                value={mealDate}
+                onChange={(e) => setMealDate(e.target.value)}
+                className="h-8 rounded-md border border-hairline bg-canvas px-2 text-[13px] text-ink outline-none focus:border-accent tabular-nums"
+              />
+            </div>
+
+            <input
+              ref={mealNoteRef}
+              type="text"
+              value={mealNote}
+              onChange={(e) => setMealNote(e.target.value)}
+              placeholder="吃了什么？例如：鸡胸肉糙米饭、番茄牛腩面..."
+              className="mt-3 w-full bg-transparent text-[16px] text-ink outline-none placeholder:text-muted/70"
+            />
+
+            {(showMealPhotos || mealPhotos.length > 0) && (
+              <div className="mt-3">
+                <MultiPhotoPicker
+                  items={mealPhotos}
+                  onChange={setMealPhotos}
+                  maxCount={6}
+                  disabled={savingMeal}
+                  compact
+                />
+              </div>
+            )}
+
+            {(showMealLocation || mealLocation) && (
+              <div className="mt-3">
+                <LocationPicker
+                  value={mealLocation}
+                  onChange={setMealLocation}
+                  disabled={savingMeal}
+                  placeholder="餐厅或用餐地点"
+                />
+              </div>
+            )}
+
+            {(showMealCalories || mealCalories) && (
+              <div className="mt-3">
+                <input
+                  type="number"
+                  min={0}
+                  value={mealCalories}
+                  onChange={(e) => setMealCalories(e.target.value)}
+                  placeholder="热量估算 kcal（例如：520）"
+                  className="h-10 w-full rounded-lg border border-hairline bg-canvas px-3 text-[16px] text-ink outline-none focus:border-accent"
+                />
+              </div>
+            )}
+
+            {mealError && (
+              <p
+                role="alert"
+                className="mt-2.5 text-[13px] font-medium text-warn"
+              >
+                {mealError}
+              </p>
+            )}
+
+            <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-hairline pt-3">
+              <div className="flex flex-wrap items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => setShowMealPhotos((v) => !v)}
+                  className={`inline-flex h-8 items-center gap-1 rounded-md border px-2.5 text-[13px] transition-colors duration-150 ${
+                    showMealPhotos || mealPhotos.length > 0
+                      ? "border-accent bg-accent-soft text-accent"
+                      : "border-hairline bg-canvas text-muted hover:text-ink"
+                  }`}
+                >
+                  <ImagePlus className="h-3.5 w-3.5" />
+                  <span>
+                    照片{mealPhotos.length > 0 ? `(${mealPhotos.length})` : ""}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowMealLocation((v) => !v)}
+                  className={`inline-flex h-8 items-center gap-1 rounded-md border px-2.5 text-[13px] transition-colors duration-150 ${
+                    showMealLocation || mealLocation
+                      ? "border-accent bg-accent-soft text-accent"
+                      : "border-hairline bg-canvas text-muted hover:text-ink"
+                  }`}
+                >
+                  <MapPin className="h-3.5 w-3.5" />
+                  <span>位置</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowMealCalories((v) => !v)}
+                  className={`inline-flex h-8 items-center gap-1 rounded-md border px-2.5 text-[13px] transition-colors duration-150 ${
+                    showMealCalories || mealCalories
+                      ? "border-accent bg-accent-soft text-accent"
+                      : "border-hairline bg-canvas text-muted hover:text-ink"
+                  }`}
+                >
+                  <Flame className="h-3.5 w-3.5" />
+                  <span>热量</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setMealShared((v) => !v)}
+                  className={`inline-flex h-8 items-center gap-1 rounded-md border px-2.5 text-[13px] transition-colors duration-150 ${
+                    mealShared
+                      ? "border-accent bg-accent-soft text-accent"
+                      : "border-hairline bg-canvas text-muted hover:text-ink"
+                  }`}
+                >
+                  <Users className="h-3.5 w-3.5" />
+                  <span>一起吃</span>
+                </button>
+              </div>
+
+              <button
+                type="submit"
+                disabled={
+                  savingMeal || (!mealNote.trim() && mealPhotos.length === 0)
+                }
+                className="h-9 shrink-0 whitespace-nowrap rounded-lg bg-accent px-4 text-[13px] font-medium text-white transition-opacity duration-150 disabled:opacity-40"
+              >
+                {mealUploadProgress ?? (savingMeal ? "保存中..." : "保存打卡")}
+              </button>
+            </div>
+          </form>
+
           <div className="flex items-center gap-2">
             {(
               [
@@ -475,7 +614,9 @@ export function HealthWorkspace({
                           {meal.locationName && (
                             <p className="mt-1.5 inline-flex items-center gap-1 text-[13px] text-muted">
                               <MapPin className="h-3.5 w-3.5 shrink-0 text-accent" />
-                              <span className="truncate">{meal.locationName}</span>
+                              <span className="truncate">
+                                {meal.locationName}
+                              </span>
                             </p>
                           )}
                         </div>
@@ -491,11 +632,70 @@ export function HealthWorkspace({
 
       {/* WEIGHT TAB */}
       {tab === "weight" && (
-        <div key="weight" className="animate-tab-enter space-y-4">
+        <div key="weight" className="animate-tab-enter space-y-5">
           <div className="grid grid-cols-2 gap-3">
             {renderUserWeightCard(user1Name, user1Weights)}
             {renderUserWeightCard(user2Name, user2Weights)}
           </div>
+
+          {/* Inline Weight Entry Card */}
+          <form
+            onSubmit={handleSaveWeight}
+            className="space-y-3 rounded-xl border border-hairline bg-surface p-4"
+          >
+            <p className="text-[13px] font-medium text-muted">
+              记体重（{userName(currentUserId)}）
+            </p>
+            <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+              <input
+                type="number"
+                step="0.1"
+                required
+                value={wKg}
+                onChange={(e) => setWKg(e.target.value)}
+                placeholder="体重 kg"
+                className="h-10 min-w-0 rounded-lg border border-hairline bg-canvas px-3 text-[16px] text-ink outline-none focus:border-accent"
+              />
+              <input
+                type="number"
+                step="1"
+                value={wImp}
+                onChange={(e) => setWImp(e.target.value)}
+                placeholder="阻抗 Ω（选填）"
+                className="h-10 min-w-0 rounded-lg border border-hairline bg-canvas px-3 text-[16px] text-ink outline-none focus:border-accent"
+              />
+              <input
+                type="date"
+                required
+                value={wDate}
+                onChange={(e) => setWDate(e.target.value)}
+                className="h-10 min-w-0 rounded-lg border border-hairline bg-canvas px-2.5 text-[15px] text-ink outline-none focus:border-accent"
+              />
+              <input
+                type="time"
+                required
+                value={wTime}
+                onChange={(e) => setWTime(e.target.value)}
+                className="h-10 min-w-0 rounded-lg border border-hairline bg-canvas px-2.5 text-[15px] text-ink outline-none focus:border-accent"
+              />
+            </div>
+
+            {weightError && (
+              <p role="alert" className="text-[13px] font-medium text-warn">
+                {weightError}
+              </p>
+            )}
+
+            <div className="flex justify-end">
+              <button
+                type="submit"
+                disabled={savingWeight || !wKg.trim()}
+                className="h-9 shrink-0 whitespace-nowrap rounded-lg bg-accent px-4 text-[13px] font-medium text-white transition-opacity duration-150 disabled:opacity-40"
+              >
+                {savingWeight ? "保存中..." : "保存体重"}
+              </button>
+            </div>
+          </form>
 
           {weights.length === 0 ? (
             <div className="rounded-xl border border-hairline bg-surface p-8 text-center text-[13px] text-muted">
@@ -612,213 +812,6 @@ export function HealthWorkspace({
           )}
         </div>
       )}
-
-      {/* Add Meal Bottom Sheet with Multi-Photo Picker */}
-      <BottomSheet
-        open={mealSheetOpen}
-        onClose={closeMealSheet}
-        title="记录一餐"
-      >
-        <form onSubmit={handleSaveMeal} className="space-y-4">
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className="block text-[13px] font-medium text-muted">
-                日期
-              </label>
-              <input
-                type="date"
-                required
-                value={mealDate}
-                onChange={(e) => setMealDate(e.target.value)}
-                className="mt-1.5 h-11 w-full rounded-lg border border-hairline bg-canvas px-3 text-[16px] text-ink outline-none focus:border-accent"
-              />
-            </div>
-            <div>
-              <label className="block text-[13px] font-medium text-muted">
-                餐次
-              </label>
-              <select
-                value={mealType}
-                onChange={(e) =>
-                  setMealType(
-                    e.target.value as
-                      | "breakfast"
-                      | "lunch"
-                      | "dinner"
-                      | "snack",
-                  )
-                }
-                className="mt-1.5 h-11 w-full rounded-lg border border-hairline bg-canvas px-3 text-[16px] text-ink outline-none focus:border-accent"
-              >
-                <option value="breakfast">早餐</option>
-                <option value="lunch">午餐</option>
-                <option value="dinner">晚餐</option>
-                <option value="snack">加餐</option>
-              </select>
-            </div>
-          </div>
-
-          <div className="space-y-2">
-            <span className="block text-[13px] font-medium text-muted">
-              照片
-            </span>
-            <MultiPhotoPicker
-              items={mealPhotos}
-              onChange={setMealPhotos}
-              maxCount={6}
-              disabled={savingMeal}
-            />
-          </div>
-
-          <div>
-            <label className="block text-[13px] font-medium text-muted">
-              吃了什么（选填）
-            </label>
-            <input
-              type="text"
-              value={mealNote}
-              onChange={(e) => setMealNote(e.target.value)}
-              placeholder="例如：鸡胸肉糙米饭、番茄牛腩面..."
-              className="mt-1.5 h-11 w-full rounded-lg border border-hairline bg-canvas px-3 text-[16px] text-ink outline-none focus:border-accent"
-            />
-          </div>
-
-          <div>
-            <label className="block text-[13px] font-medium text-muted">
-              热量估算 kcal（选填）
-            </label>
-            <input
-              type="number"
-              min={0}
-              value={mealCalories}
-              onChange={(e) => setMealCalories(e.target.value)}
-              placeholder="例如：520"
-              className="mt-1.5 h-11 w-full rounded-lg border border-hairline bg-canvas px-3 text-[16px] text-ink outline-none focus:border-accent"
-            />
-          </div>
-
-          <div>
-            <label className="block text-[13px] font-medium text-muted">
-              位置（选填）
-            </label>
-            <div className="mt-1.5">
-              <LocationPicker
-                value={mealLocation}
-                onChange={setMealLocation}
-                disabled={savingMeal}
-                placeholder="餐厅或用餐地点"
-              />
-            </div>
-          </div>
-
-          <label className="flex cursor-pointer items-center justify-between rounded-lg border border-hairline bg-canvas px-3.5 py-3">
-            <span className="flex items-center gap-2 text-[15px] font-medium text-ink">
-              <Users className="h-4 w-4 text-accent" />
-              <span>两人一起吃（双方共享）</span>
-            </span>
-            <input
-              type="checkbox"
-              checked={mealShared}
-              onChange={(e) => setMealShared(e.target.checked)}
-              className="h-5 w-5 accent-[var(--accent)]"
-            />
-          </label>
-
-          {mealError && (
-            <p role="alert" className="text-[13px] font-medium text-warn">
-              {mealError}
-            </p>
-          )}
-
-          <button
-            type="submit"
-            disabled={savingMeal}
-            className="flex h-11 w-full items-center justify-center rounded-lg bg-accent text-[15px] font-medium text-white disabled:opacity-50"
-          >
-            {mealUploadProgress ?? (savingMeal ? "保存中..." : "保存打卡")}
-          </button>
-        </form>
-      </BottomSheet>
-
-      {/* Add Weight Bottom Sheet */}
-      <BottomSheet
-        open={weightSheetOpen}
-        onClose={() => setWeightSheetOpen(false)}
-        title={`手动记体重（${userName(currentUserId)}）`}
-      >
-        <form onSubmit={handleSaveWeight} className="space-y-4">
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className="block text-[13px] font-medium text-muted">
-                体重（kg）
-              </label>
-              <input
-                type="number"
-                step="0.1"
-                required
-                value={wKg}
-                onChange={(e) => setWKg(e.target.value)}
-                placeholder="例如：68.5"
-                className="mt-1.5 h-11 w-full rounded-lg border border-hairline bg-canvas px-3 text-[16px] text-ink outline-none focus:border-accent"
-              />
-            </div>
-            <div>
-              <label className="block text-[13px] font-medium text-muted">
-                阻抗 Ω（选填）
-              </label>
-              <input
-                type="number"
-                step="1"
-                value={wImp}
-                onChange={(e) => setWImp(e.target.value)}
-                placeholder="例如：515"
-                className="mt-1.5 h-11 w-full rounded-lg border border-hairline bg-canvas px-3 text-[16px] text-ink outline-none focus:border-accent"
-              />
-            </div>
-          </div>
-
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className="block text-[13px] font-medium text-muted">
-                日期
-              </label>
-              <input
-                type="date"
-                required
-                value={wDate}
-                onChange={(e) => setWDate(e.target.value)}
-                className="mt-1.5 h-11 w-full rounded-lg border border-hairline bg-canvas px-3 text-[16px] text-ink outline-none focus:border-accent"
-              />
-            </div>
-            <div>
-              <label className="block text-[13px] font-medium text-muted">
-                时间
-              </label>
-              <input
-                type="time"
-                required
-                value={wTime}
-                onChange={(e) => setWTime(e.target.value)}
-                className="mt-1.5 h-11 w-full rounded-lg border border-hairline bg-canvas px-3 text-[16px] text-ink outline-none focus:border-accent"
-              />
-            </div>
-          </div>
-
-          {weightError && (
-            <p role="alert" className="text-[13px] font-medium text-warn">
-              {weightError}
-            </p>
-          )}
-
-          <button
-            type="submit"
-            disabled={savingWeight}
-            className="flex h-11 w-full items-center justify-center rounded-lg bg-accent text-[15px] font-medium text-white disabled:opacity-50"
-          >
-            {savingWeight ? "保存中..." : "保存体重"}
-          </button>
-        </form>
-      </BottomSheet>
     </div>
   );
 }

@@ -1,8 +1,17 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Globe, Lock, MapPin, Pencil, Plus, Trash2 } from "lucide-react";
-import { BottomSheet } from "@/components/bottom-sheet";
+import {
+  Calendar,
+  Globe,
+  ImagePlus,
+  Layers,
+  Lock,
+  MapPin,
+  Pencil,
+  Trash2,
+  X,
+} from "lucide-react";
 import { LocationPicker } from "@/components/location-picker";
 import {
   MultiPhotoPicker,
@@ -59,70 +68,63 @@ export function DiaryManager({
   autoOpenNew?: boolean;
   onChanged: () => Promise<void>;
 }) {
-  const [sheetOpen, setSheetOpen] = useState(false);
   const [editing, setEditing] = useState<DiaryItem | null>(null);
 
   const [title, setTitle] = useState("");
   const [entryDate, setEntryDate] = useState(getLocalTodayYmd);
-  const [stageId, setStageId] = useState<string>("");
-  const [roomId, setRoomId] = useState<string>("");
+  const [stageId, setStageId] = useState<string>(
+    stages[0] ? String(stages[0].id) : "",
+  );
+  const [roomId, setRoomId] = useState<string>(
+    rooms[0] ? String(rooms[0].id) : "",
+  );
   const [locationName, setLocationName] = useState("");
   const [content, setContent] = useState("");
   const [isPublic, setIsPublic] = useState(true);
   const [photoItems, setPhotoItems] = useState<PhotoDraftItem[]>([]);
+
+  const [showMeta, setShowMeta] = useState(false);
+  const [showPhotos, setShowPhotos] = useState(false);
+  const [showLocation, setShowLocation] = useState(false);
 
   const [uploadProgress, setUploadProgress] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const autoOpenedRef = useRef(false);
+  const formRef = useRef<HTMLFormElement | null>(null);
+  const titleInputRef = useRef<HTMLInputElement | null>(null);
 
-  const openCreate = () => {
-    setEditing(null);
-    setError(null);
-    setUploadProgress(null);
-    revokeLocalPhotoItems(photoItems);
-    setPhotoItems([]);
-
+  // Restore local draft on mount
+  useEffect(() => {
     try {
       const raw = localStorage.getItem(DRAFT_STORAGE_KEY);
       if (raw) {
         const draft = JSON.parse(raw);
-        setTitle(draft.title ?? "");
-        setContent(draft.content ?? "");
-        setEntryDate(draft.entryDate ?? getLocalTodayYmd());
-        setStageId(draft.stageId ?? "");
-        setRoomId(draft.roomId ?? "");
-        setLocationName(draft.locationName ?? "");
-        setIsPublic(draft.isPublic ?? true);
-        setSheetOpen(true);
-        return;
+        if (draft.title) setTitle(draft.title);
+        if (draft.content) setContent(draft.content);
+        if (draft.entryDate) setEntryDate(draft.entryDate);
+        if (draft.stageId !== undefined) setStageId(draft.stageId);
+        if (draft.roomId !== undefined) setRoomId(draft.roomId);
+        if (draft.locationName) {
+          setLocationName(draft.locationName);
+          setShowLocation(true);
+        }
+        if (typeof draft.isPublic === "boolean") setIsPublic(draft.isPublic);
       }
     } catch {
       // ignore corrupted draft
     }
-
-    setTitle("");
-    setContent("");
-    setEntryDate(getLocalTodayYmd());
-    setStageId(stages[0] ? String(stages[0].id) : "");
-    setRoomId(rooms[0] ? String(rooms[0].id) : "");
-    setLocationName("");
-    setIsPublic(true);
-    setSheetOpen(true);
-  };
+  }, []);
 
   useEffect(() => {
-    if (autoOpenNew && !autoOpenedRef.current) {
-      autoOpenedRef.current = true;
-      openCreate();
+    if (autoOpenNew) {
+      titleInputRef.current?.focus();
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [autoOpenNew]);
 
   useEffect(() => {
-    if (!sheetOpen || editing) return;
+    if (editing) return;
     if (!title && !content) return;
     try {
       localStorage.setItem(
@@ -140,9 +142,27 @@ export function DiaryManager({
     } catch {
       // ignore quota error
     }
-  }, [sheetOpen, editing, title, content, entryDate, stageId, roomId, locationName, isPublic]);
+  }, [editing, title, content, entryDate, stageId, roomId, locationName, isPublic]);
 
-  const openEdit = (diary: DiaryItem) => {
+  const resetForm = () => {
+    revokeLocalPhotoItems(photoItems);
+    setEditing(null);
+    setTitle("");
+    setContent("");
+    setEntryDate(getLocalTodayYmd());
+    setStageId(stages[0] ? String(stages[0].id) : "");
+    setRoomId(rooms[0] ? String(rooms[0].id) : "");
+    setLocationName("");
+    setIsPublic(true);
+    setPhotoItems([]);
+    setShowMeta(false);
+    setShowPhotos(false);
+    setShowLocation(false);
+    setUploadProgress(null);
+    setError(null);
+  };
+
+  const startEdit = (diary: DiaryItem) => {
     revokeLocalPhotoItems(photoItems);
     setEditing(diary);
     setError(null);
@@ -161,13 +181,10 @@ export function DiaryManager({
         url: img.url,
       })),
     );
-    setSheetOpen(true);
-  };
-
-  const closeSheet = () => {
-    revokeLocalPhotoItems(photoItems);
-    setPhotoItems([]);
-    setSheetOpen(false);
+    setShowMeta(true);
+    setShowPhotos(diary.images.length > 0);
+    setShowLocation(Boolean(diary.locationName));
+    formRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -226,7 +243,7 @@ export function DiaryManager({
       }
 
       await onChanged();
-      closeSheet();
+      resetForm();
     } catch (err) {
       setUploadProgress(null);
       setError(
@@ -239,14 +256,13 @@ export function DiaryManager({
     }
   };
 
-  const handleDelete = async () => {
-    if (!editing) return;
-    if (!window.confirm(`确定删除日记「${editing.title}」吗？`)) return;
+  const handleDelete = async (diary: DiaryItem) => {
+    if (!window.confirm(`确定删除日记「${diary.title}」吗？`)) return;
 
     setDeleting(true);
     setError(null);
     try {
-      const res = await fetch(`/api/diaries/${editing.id}`, {
+      const res = await fetch(`/api/diaries/${diary.id}`, {
         method: "DELETE",
       });
       if (!res.ok) {
@@ -255,8 +271,10 @@ export function DiaryManager({
         setDeleting(false);
         return;
       }
+      if (editing?.id === diary.id) {
+        resetForm();
+      }
       await onChanged();
-      closeSheet();
     } catch {
       setError("网络异常，删除失败");
     } finally {
@@ -264,20 +282,224 @@ export function DiaryManager({
     }
   };
 
+  const selectedStageName =
+    stages.find((s) => String(s.id) === stageId)?.name ?? "阶段";
+  const selectedRoomName =
+    rooms.find((r) => String(r.id) === roomId)?.name ?? "空间";
+
   return (
-    <div className="space-y-4">
-      <div className="flex items-center justify-between gap-3">
+    <div className="space-y-5">
+      {/* Inline composer card (Memos style) */}
+      <form
+        ref={formRef}
+        onSubmit={handleSubmit}
+        className="rounded-xl border border-hairline bg-surface p-4"
+      >
+        {editing && (
+          <div className="mb-3 flex items-center justify-between border-b border-hairline pb-2.5 text-[13px]">
+            <span className="font-medium text-accent">
+              正在编辑：{editing.title}
+            </span>
+            <button
+              type="button"
+              onClick={resetForm}
+              className="inline-flex items-center gap-1 text-muted hover:text-ink"
+            >
+              <X className="h-3.5 w-3.5" />
+              <span>取消编辑</span>
+            </button>
+          </div>
+        )}
+
+        <input
+          ref={titleInputRef}
+          type="text"
+          value={title}
+          onChange={(e) => setTitle(e.target.value)}
+          placeholder="日记标题，例如：水电交底完成，客厅点位微调"
+          className="w-full bg-transparent text-[16px] font-medium text-ink outline-none placeholder:text-muted/70"
+        />
+
+        <textarea
+          rows={4}
+          value={content}
+          onChange={(e) => setContent(e.target.value)}
+          placeholder="记录今天的施工进展、尺寸确认、验收情况或踩坑提醒..."
+          className="mt-2 w-full resize-none bg-transparent text-[16px] leading-relaxed text-ink outline-none placeholder:text-muted/70"
+        />
+
+        {showMeta && (
+          <div className="mt-3 grid grid-cols-1 gap-2.5 rounded-lg border border-hairline bg-canvas p-3 sm:grid-cols-3">
+            <div>
+              <label className="block text-[12px] font-medium text-muted">
+                日期
+              </label>
+              <input
+                type="date"
+                required
+                value={entryDate}
+                onChange={(e) => setEntryDate(e.target.value)}
+                className="mt-1 h-10 w-full min-w-0 rounded-lg border border-hairline bg-surface px-2.5 text-[15px] text-ink outline-none focus:border-accent"
+              />
+            </div>
+            <div>
+              <label className="block text-[12px] font-medium text-muted">
+                空间
+              </label>
+              <select
+                value={roomId}
+                onChange={(e) => setRoomId(e.target.value)}
+                className="mt-1 h-10 w-full min-w-0 rounded-lg border border-hairline bg-surface px-2.5 text-[15px] text-ink outline-none focus:border-accent"
+              >
+                <option value="">不指定</option>
+                {rooms.map((r) => (
+                  <option key={r.id} value={r.id}>
+                    {r.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className="block text-[12px] font-medium text-muted">
+                关联装修阶段
+              </label>
+              <select
+                value={stageId}
+                onChange={(e) => setStageId(e.target.value)}
+                className="mt-1 h-10 w-full min-w-0 rounded-lg border border-hairline bg-surface px-2.5 text-[15px] text-ink outline-none focus:border-accent"
+              >
+                <option value="">不指定</option>
+                {stages.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+        )}
+
+        {(showPhotos || photoItems.length > 0) && (
+          <div className="mt-3">
+            <MultiPhotoPicker
+              items={photoItems}
+              onChange={setPhotoItems}
+              maxCount={9}
+              disabled={saving}
+              compact
+            />
+          </div>
+        )}
+
+        {(showLocation || locationName) && (
+          <div className="mt-3">
+            <LocationPicker
+              value={locationName}
+              onChange={setLocationName}
+              disabled={saving}
+              placeholder="工地、建材市场或所在位置"
+            />
+          </div>
+        )}
+
+        {error && (
+          <p role="alert" className="mt-2.5 text-[13px] font-medium text-warn">
+            {error}
+          </p>
+        )}
+
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-hairline pt-3">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => setShowMeta((v) => !v)}
+              className={`inline-flex h-8 items-center gap-1 rounded-md border px-2.5 text-[13px] transition-colors duration-150 ${
+                showMeta
+                  ? "border-accent bg-accent-soft text-accent"
+                  : "border-hairline bg-canvas text-muted hover:text-ink"
+              }`}
+            >
+              <Layers className="h-3.5 w-3.5" />
+              <span className="max-w-[140px] truncate">
+                {selectedRoomName} · {selectedStageName}
+              </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setShowMeta((v) => !v)}
+              className="inline-flex h-8 items-center gap-1 rounded-md border border-hairline bg-canvas px-2.5 text-[13px] text-muted tabular-nums hover:text-ink"
+            >
+              <Calendar className="h-3.5 w-3.5" />
+              <span>{entryDate.slice(5)}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setShowPhotos((v) => !v)}
+              className={`inline-flex h-8 items-center gap-1 rounded-md border px-2.5 text-[13px] transition-colors duration-150 ${
+                showPhotos || photoItems.length > 0
+                  ? "border-accent bg-accent-soft text-accent"
+                  : "border-hairline bg-canvas text-muted hover:text-ink"
+              }`}
+            >
+              <ImagePlus className="h-3.5 w-3.5" />
+              <span>
+                图片{photoItems.length > 0 ? `(${photoItems.length})` : ""}
+              </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setShowLocation((v) => !v)}
+              className={`inline-flex h-8 items-center gap-1 rounded-md border px-2.5 text-[13px] transition-colors duration-150 ${
+                showLocation || locationName
+                  ? "border-accent bg-accent-soft text-accent"
+                  : "border-hairline bg-canvas text-muted hover:text-ink"
+              }`}
+            >
+              <MapPin className="h-3.5 w-3.5" />
+              <span>位置</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setIsPublic((v) => !v)}
+              className={`inline-flex h-8 items-center gap-1 rounded-md border px-2.5 text-[13px] transition-colors duration-150 ${
+                isPublic
+                  ? "border-done/40 bg-done/10 text-done"
+                  : "border-hairline bg-canvas text-muted hover:text-ink"
+              }`}
+            >
+              {isPublic ? (
+                <>
+                  <Globe className="h-3.5 w-3.5" />
+                  <span>公开</span>
+                </>
+              ) : (
+                <>
+                  <Lock className="h-3.5 w-3.5" />
+                  <span>私密</span>
+                </>
+              )}
+            </button>
+          </div>
+
+          <button
+            type="submit"
+            disabled={saving || !title.trim() || !content.trim()}
+            className="h-9 shrink-0 whitespace-nowrap rounded-lg bg-accent px-4 text-[13px] font-medium text-white transition-opacity duration-150 hover:opacity-90 disabled:opacity-40"
+          >
+            {uploadProgress ??
+              (saving ? "保存中..." : editing ? "保存修改" : "发布日记")}
+          </button>
+        </div>
+      </form>
+
+      <div className="flex items-center justify-between">
         <p className="text-[13px] text-muted tabular-nums">
           共 {diaries.length} 篇施工记录
         </p>
-        <button
-          type="button"
-          onClick={openCreate}
-          className="inline-flex h-10 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg bg-accent px-3.5 text-[13px] font-medium text-white transition-opacity duration-150 hover:opacity-90"
-        >
-          <Plus className="h-4 w-4" />
-          <span>写日记</span>
-        </button>
       </div>
 
       {diaries.length === 0 ? (
@@ -313,7 +535,7 @@ export function DiaryManager({
                   <h3 className="mt-1 text-[16px] font-semibold text-ink">
                     {diary.title}
                   </h3>
-                  <p className="mt-1 line-clamp-2 text-[15px] text-muted">
+                  <p className="mt-1 whitespace-pre-line text-[15px] text-muted">
                     {diary.content}
                   </p>
                   {diary.locationName && (
@@ -324,14 +546,25 @@ export function DiaryManager({
                   )}
                 </div>
 
-                <button
-                  type="button"
-                  onClick={() => openEdit(diary)}
-                  aria-label="编辑日记"
-                  className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-muted transition-colors duration-150 hover:bg-subtle hover:text-ink"
-                >
-                  <Pencil className="h-4 w-4" />
-                </button>
+                <div className="flex shrink-0 items-center gap-1">
+                  <button
+                    type="button"
+                    onClick={() => startEdit(diary)}
+                    aria-label="编辑日记"
+                    className="flex h-9 w-9 items-center justify-center rounded-lg text-muted transition-colors duration-150 hover:bg-subtle hover:text-ink"
+                  >
+                    <Pencil className="h-4 w-4" />
+                  </button>
+                  <button
+                    type="button"
+                    disabled={deleting}
+                    onClick={() => handleDelete(diary)}
+                    aria-label="删除日记"
+                    className="flex h-9 w-9 items-center justify-center rounded-lg text-muted transition-colors duration-150 hover:bg-subtle hover:text-warn disabled:opacity-40"
+                  >
+                    <Trash2 className="h-4 w-4" />
+                  </button>
+                </div>
               </div>
 
               {diary.images.length > 0 && (
@@ -350,165 +583,6 @@ export function DiaryManager({
           ))}
         </div>
       )}
-
-      <BottomSheet
-        open={sheetOpen}
-        onClose={closeSheet}
-        title={editing ? "编辑施工日记" : "写施工日记"}
-        size="fullscreen"
-      >
-        <form onSubmit={handleSubmit} className="space-y-4">
-          <div>
-            <label className="block text-[13px] font-medium text-muted">
-              标题
-            </label>
-            <input
-              type="text"
-              required
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-              placeholder="例如：水电交底完成，客厅点位微调"
-              className="mt-1.5 h-11 w-full rounded-lg border border-hairline bg-canvas px-3 text-[16px] text-ink outline-none focus:border-accent"
-            />
-          </div>
-
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className="block text-[13px] font-medium text-muted">
-                日期
-              </label>
-              <input
-                type="date"
-                required
-                value={entryDate}
-                onChange={(e) => setEntryDate(e.target.value)}
-                className="mt-1.5 h-11 w-full rounded-lg border border-hairline bg-canvas px-3 text-[16px] text-ink outline-none focus:border-accent"
-              />
-            </div>
-
-            <div>
-              <label className="block text-[13px] font-medium text-muted">
-                空间
-              </label>
-              <select
-                value={roomId}
-                onChange={(e) => setRoomId(e.target.value)}
-                className="mt-1.5 h-11 w-full rounded-lg border border-hairline bg-canvas px-3 text-[16px] text-ink outline-none focus:border-accent"
-              >
-                <option value="">不指定</option>
-                {rooms.map((r) => (
-                  <option key={r.id} value={r.id}>
-                    {r.name}
-                  </option>
-                ))}
-              </select>
-            </div>
-          </div>
-
-          <div>
-            <label className="block text-[13px] font-medium text-muted">
-              关联装修阶段
-            </label>
-            <select
-              value={stageId}
-              onChange={(e) => setStageId(e.target.value)}
-              className="mt-1.5 h-11 w-full rounded-lg border border-hairline bg-canvas px-3 text-[16px] text-ink outline-none focus:border-accent"
-            >
-              <option value="">不指定</option>
-              {stages.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.name}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <div>
-            <label className="block text-[13px] font-medium text-muted">
-              位置（选填）
-            </label>
-            <div className="mt-1.5">
-              <LocationPicker
-                value={locationName}
-                onChange={setLocationName}
-                disabled={saving}
-                placeholder="工地、建材市场或所在位置"
-              />
-            </div>
-          </div>
-
-          <div>
-            <label className="block text-[13px] font-medium text-muted">
-              正文记录
-            </label>
-            <textarea
-              rows={8}
-              required
-              value={content}
-              onChange={(e) => setContent(e.target.value)}
-              placeholder="记录今天的施工进展、尺寸确认、验收情况或踩坑提醒..."
-              className="mt-1.5 w-full rounded-lg border border-hairline bg-canvas p-3 text-[16px] leading-relaxed text-ink outline-none focus:border-accent"
-            />
-          </div>
-
-          <div className="space-y-2">
-            <span className="block text-[13px] font-medium text-muted">
-              现场照片
-            </span>
-            <MultiPhotoPicker
-              items={photoItems}
-              onChange={setPhotoItems}
-              maxCount={9}
-              disabled={saving}
-            />
-          </div>
-
-          <label className="flex cursor-pointer items-center justify-between rounded-lg border border-hairline bg-canvas px-3.5 py-3">
-            <div>
-              <span className="block text-[15px] font-medium text-ink">
-                公开分享给朋友看
-              </span>
-              <span className="block text-[13px] text-muted">
-                关闭后仅自己登录后可见
-              </span>
-            </div>
-            <input
-              type="checkbox"
-              checked={isPublic}
-              onChange={(e) => setIsPublic(e.target.checked)}
-              className="h-5 w-5 accent-[var(--accent)]"
-            />
-          </label>
-
-          {error && (
-            <p role="alert" className="text-[13px] font-medium text-warn">
-              {error}
-            </p>
-          )}
-
-          <div className="flex items-center gap-2.5 pt-2">
-            {editing && (
-              <button
-                type="button"
-                onClick={handleDelete}
-                disabled={deleting || saving}
-                className="inline-flex h-11 items-center justify-center gap-1 rounded-lg border border-hairline px-3.5 text-[13px] font-medium text-warn hover:border-warn disabled:opacity-50"
-              >
-                <Trash2 className="h-4 w-4" />
-                <span>{deleting ? "删除中..." : "删除"}</span>
-              </button>
-            )}
-            <button
-              type="submit"
-              disabled={saving}
-              className="flex h-11 flex-1 items-center justify-center rounded-lg bg-accent text-[15px] font-medium text-white transition-opacity duration-150 hover:opacity-90 disabled:opacity-50"
-            >
-              {uploadProgress ??
-                (saving ? "保存中..." : editing ? "保存修改" : "发布日记")}
-            </button>
-          </div>
-        </form>
-      </BottomSheet>
     </div>
   );
 }

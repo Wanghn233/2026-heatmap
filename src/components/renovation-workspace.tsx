@@ -1,16 +1,14 @@
 "use client";
 
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import {
   ArrowRightLeft,
   Check,
   Circle,
-  Plus,
   SlidersHorizontal,
   Trash2,
 } from "lucide-react";
-import { BottomSheet } from "@/components/bottom-sheet";
 import { DiaryManager, type DiaryItem } from "@/components/diary-manager";
 import { GanttChart, type GanttStageItem } from "@/components/gantt-chart";
 import {
@@ -102,19 +100,16 @@ export function RenovationWorkspace({
   const [quotes, setQuotes] = useState<QuoteItem[]>(initialQuotes);
   const [roomSheetOpen, setRoomSheetOpen] = useState(false);
 
-  // Add Expense Sheet
-  const [expenseSheetOpen, setExpenseSheetOpen] = useState(
-    initialTab === "budget" && action === "new",
-  );
+  // Inline Expense Form
   const [expTitle, setExpTitle] = useState("");
   const [expCategory, setExpCategory] = useState("硬装基装");
   const [expBudget, setExpBudget] = useState("");
   const [expPaid, setExpPaid] = useState("");
   const [expVendor, setExpVendor] = useState("");
   const [savingExp, setSavingExp] = useState(false);
+  const expTitleRef = useRef<HTMLInputElement | null>(null);
 
-  // Add Checklist Sheet
-  const [checkSheetOpen, setCheckSheetOpen] = useState(false);
+  // Inline Checklist Form
   const [chkStageId, setChkStageId] = useState(
     initialStages[0] ? String(initialStages[0].id) : "",
   );
@@ -122,14 +117,19 @@ export function RenovationWorkspace({
   const [chkNotes, setChkNotes] = useState("");
   const [savingChk, setSavingChk] = useState(false);
 
-  // Add Quote Sheet
-  const [quoteSheetOpen, setQuoteSheetOpen] = useState(false);
+  // Inline Quote Form
   const [qCategory, setQCategory] = useState("");
   const [qVendor, setQVendor] = useState("");
   const [qAmount, setQAmount] = useState("");
   const [qSpecs, setQSpecs] = useState("");
   const [qContact, setQContact] = useState("");
   const [savingQuote, setSavingQuote] = useState(false);
+
+  useEffect(() => {
+    if (initialTab === "budget" && action === "new") {
+      expTitleRef.current?.focus();
+    }
+  }, [initialTab, action]);
 
   const reloadRooms = useCallback(async () => {
     const rRes = await fetch("/api/rooms");
@@ -235,7 +235,6 @@ export function RenovationWorkspace({
       setExpBudget("");
       setExpPaid("");
       setExpVendor("");
-      setExpenseSheetOpen(false);
     } finally {
       setSavingExp(false);
     }
@@ -269,7 +268,6 @@ export function RenovationWorkspace({
       }
       setChkTitle("");
       setChkNotes("");
-      setCheckSheetOpen(false);
     } finally {
       setSavingChk(false);
     }
@@ -321,7 +319,6 @@ export function RenovationWorkspace({
       setQAmount("");
       setQSpecs("");
       setQContact("");
-      setQuoteSheetOpen(false);
     } finally {
       setSavingQuote(false);
     }
@@ -412,235 +409,370 @@ export function RenovationWorkspace({
           />
         )}
 
-      {tab === "budget" && (
-        <div className="space-y-4">
-          <div className="flex items-center justify-between">
-            <p className="text-[13px] text-muted tabular-nums">
-              共 {expenses.length} 笔账目
-            </p>
-            <button
-              type="button"
-              onClick={() => setExpenseSheetOpen(true)}
-              className="inline-flex h-10 items-center gap-1.5 rounded-lg bg-accent px-3.5 text-[13px] font-medium text-white"
+        {tab === "budget" && (
+          <div className="space-y-5">
+            <div className="grid grid-cols-3 gap-2.5 tabular-nums">
+              <div className="rounded-xl border border-hairline bg-surface p-3.5">
+                <p className="text-[13px] text-muted">总预算</p>
+                <p className="mt-1 text-[16px] font-semibold text-ink">
+                  ¥{totalBudget.toLocaleString()}
+                </p>
+              </div>
+              <div className="rounded-xl border border-hairline bg-surface p-3.5">
+                <p className="text-[13px] text-muted">已付</p>
+                <p className="mt-1 text-[16px] font-semibold text-accent">
+                  ¥{totalPaid.toLocaleString()}
+                </p>
+              </div>
+              <div className="rounded-xl border border-hairline bg-surface p-3.5">
+                <p className="text-[13px] text-muted">待付尾款</p>
+                <p className="mt-1 text-[16px] font-semibold text-warn">
+                  ¥{totalPending.toLocaleString()}
+                </p>
+              </div>
+            </div>
+
+            {/* Inline Expense Composer Card */}
+            <form
+              onSubmit={handleAddExpense}
+              className="space-y-3 rounded-xl border border-hairline bg-surface p-4"
             >
-              <Plus className="h-4 w-4" />
-              <span>记一笔账</span>
-            </button>
-          </div>
+              <input
+                ref={expTitleRef}
+                type="text"
+                required
+                value={expTitle}
+                onChange={(e) => setExpTitle(e.target.value)}
+                placeholder="记一笔账，例如：阳台断桥铝封窗定金"
+                className="w-full bg-transparent text-[16px] font-medium text-ink outline-none placeholder:text-muted/70"
+              />
 
-          <div className="grid grid-cols-3 gap-2.5 tabular-nums">
-            <div className="rounded-xl border border-hairline bg-surface p-3.5">
-              <p className="text-[13px] text-muted">总预算</p>
-              <p className="mt-1 text-[16px] font-semibold text-ink">
-                ¥{totalBudget.toLocaleString()}
-              </p>
-            </div>
-            <div className="rounded-xl border border-hairline bg-surface p-3.5">
-              <p className="text-[13px] text-muted">已付</p>
-              <p className="mt-1 text-[16px] font-semibold text-accent">
-                ¥{totalPaid.toLocaleString()}
-              </p>
-            </div>
-            <div className="rounded-xl border border-hairline bg-surface p-3.5">
-              <p className="text-[13px] text-muted">待付尾款</p>
-              <p className="mt-1 text-[16px] font-semibold text-warn">
-                ¥{totalPending.toLocaleString()}
-              </p>
-            </div>
-          </div>
-
-          {expenses.length === 0 ? (
-            <div className="rounded-xl border border-hairline bg-surface p-8 text-center text-[13px] text-muted">
-              暂无账目记录
-            </div>
-          ) : (
-            <div className="divide-y divide-hairline rounded-xl border border-hairline bg-surface px-4">
-              {expenses.map((e) => (
-                <div
-                  key={e.id}
-                  className="flex items-center justify-between gap-3 py-3.5"
+              <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+                <select
+                  value={expCategory}
+                  onChange={(e) => setExpCategory(e.target.value)}
+                  className="h-10 min-w-0 rounded-lg border border-hairline bg-canvas px-2.5 text-[15px] text-ink outline-none focus:border-accent"
                 >
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate text-[15px] font-medium text-ink">
-                      {e.title}
-                    </p>
-                    <p className="mt-0.5 text-[13px] text-muted">
-                      {e.category}
-                      {e.vendorName ? ` · ${e.vendorName}` : ""}
-                    </p>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <div className="shrink-0 text-right tabular-nums">
-                      <p className="text-[15px] font-semibold text-ink">
-                        已付 ¥{e.paidAmount.toLocaleString()}
+                  {EXPENSE_CATEGORIES.map((c) => (
+                    <option key={c} value={c}>
+                      {c}
+                    </option>
+                  ))}
+                </select>
+                <input
+                  type="text"
+                  value={expVendor}
+                  onChange={(e) => setExpVendor(e.target.value)}
+                  placeholder="商家（选填）"
+                  className="h-10 min-w-0 rounded-lg border border-hairline bg-canvas px-3 text-[16px] text-ink outline-none focus:border-accent"
+                />
+                <input
+                  type="number"
+                  min={0}
+                  step="0.01"
+                  value={expBudget}
+                  onChange={(e) => setExpBudget(e.target.value)}
+                  placeholder="总额（元）"
+                  className="h-10 min-w-0 rounded-lg border border-hairline bg-canvas px-3 text-[16px] text-ink outline-none focus:border-accent"
+                />
+                <input
+                  type="number"
+                  min={0}
+                  step="0.01"
+                  value={expPaid}
+                  onChange={(e) => setExpPaid(e.target.value)}
+                  placeholder="已付（元）"
+                  className="h-10 min-w-0 rounded-lg border border-hairline bg-canvas px-3 text-[16px] text-ink outline-none focus:border-accent"
+                />
+              </div>
+
+              <div className="flex items-center justify-between border-t border-hairline pt-3">
+                <span className="text-[13px] text-muted tabular-nums">
+                  共 {expenses.length} 笔账目
+                </span>
+                <button
+                  type="submit"
+                  disabled={savingExp || !expTitle.trim()}
+                  className="h-9 shrink-0 whitespace-nowrap rounded-lg bg-accent px-4 text-[13px] font-medium text-white transition-opacity duration-150 disabled:opacity-40"
+                >
+                  {savingExp ? "保存中..." : "保存账目"}
+                </button>
+              </div>
+            </form>
+
+            {expenses.length === 0 ? (
+              <div className="rounded-xl border border-hairline bg-surface p-8 text-center text-[13px] text-muted">
+                暂无账目记录
+              </div>
+            ) : (
+              <div className="divide-y divide-hairline rounded-xl border border-hairline bg-surface px-4">
+                {expenses.map((e) => (
+                  <div
+                    key={e.id}
+                    className="flex items-center justify-between gap-3 py-3.5"
+                  >
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-[15px] font-medium text-ink">
+                        {e.title}
                       </p>
-                      <p className="text-[13px] text-muted">
-                        尾款 ¥{e.pendingAmount.toLocaleString()}
+                      <p className="mt-0.5 text-[13px] text-muted">
+                        {e.category}
+                        {e.vendorName ? ` · ${e.vendorName}` : ""}
                       </p>
                     </div>
+                    <div className="flex items-center gap-2">
+                      <div className="shrink-0 text-right tabular-nums">
+                        <p className="text-[15px] font-semibold text-ink">
+                          已付 ¥{e.paidAmount.toLocaleString()}
+                        </p>
+                        <p className="text-[13px] text-muted">
+                          尾款 ¥{e.pendingAmount.toLocaleString()}
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteExpense(e.id)}
+                        aria-label="删除账目"
+                        className="flex h-8 w-8 items-center justify-center rounded-md text-muted hover:bg-subtle hover:text-warn"
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+
+        {tab === "checklists" && (
+          <div className="space-y-5">
+            {/* Inline Checklist Composer Card */}
+            <form
+              onSubmit={handleAddChecklist}
+              className="space-y-3 rounded-xl border border-hairline bg-surface p-4"
+            >
+              <input
+                type="text"
+                required
+                value={chkTitle}
+                onChange={(e) => setChkTitle(e.target.value)}
+                placeholder="新增验收项，例如：冷热水管打压 0.8MPa 保压 30 分钟"
+                className="w-full bg-transparent text-[16px] font-medium text-ink outline-none placeholder:text-muted/70"
+              />
+              <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                <select
+                  required
+                  value={chkStageId}
+                  onChange={(e) => setChkStageId(e.target.value)}
+                  className="h-10 min-w-0 rounded-lg border border-hairline bg-canvas px-2.5 text-[15px] text-ink outline-none focus:border-accent"
+                >
+                  {stages.map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.name}
+                    </option>
+                  ))}
+                </select>
+                <input
+                  type="text"
+                  value={chkNotes}
+                  onChange={(e) => setChkNotes(e.target.value)}
+                  placeholder="备注 / 验收标准（选填）"
+                  className="h-10 min-w-0 rounded-lg border border-hairline bg-canvas px-3 text-[16px] text-ink outline-none focus:border-accent"
+                />
+              </div>
+              <div className="flex items-center justify-between border-t border-hairline pt-3">
+                <span className="text-[13px] text-muted tabular-nums">
+                  已通过 {checklists.filter((c) => c.status === "passed").length}/
+                  {checklists.length} 项
+                </span>
+                <button
+                  type="submit"
+                  disabled={savingChk || !chkTitle.trim() || !chkStageId}
+                  className="h-9 shrink-0 whitespace-nowrap rounded-lg bg-accent px-4 text-[13px] font-medium text-white transition-opacity duration-150 disabled:opacity-40"
+                >
+                  {savingChk ? "保存中..." : "添加验收项"}
+                </button>
+              </div>
+            </form>
+
+            {checklists.length === 0 ? (
+              <div className="rounded-xl border border-hairline bg-surface p-8 text-center text-[13px] text-muted">
+                暂无验收项
+              </div>
+            ) : (
+              <div className="divide-y divide-hairline rounded-xl border border-hairline bg-surface px-4">
+                {checklists.map((item) => (
+                  <div
+                    key={item.id}
+                    className="flex items-start justify-between gap-2 py-3.5"
+                  >
                     <button
                       type="button"
-                      onClick={() => handleDeleteExpense(e.id)}
-                      aria-label="删除账目"
-                      className="flex h-8 w-8 items-center justify-center rounded-md text-muted hover:bg-subtle hover:text-warn"
+                      onClick={() => toggleCheck(item)}
+                      className="flex min-w-0 flex-1 items-start gap-3 text-left"
+                    >
+                      <span
+                        className={`mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded border ${
+                          item.status === "passed"
+                            ? "border-done bg-done text-white"
+                            : "border-hairline bg-canvas text-transparent"
+                        }`}
+                      >
+                        {item.status === "passed" ? (
+                          <Check className="h-3.5 w-3.5" />
+                        ) : (
+                          <Circle className="h-3 w-3" />
+                        )}
+                      </span>
+                      <div className="min-w-0 flex-1">
+                        <p
+                          className={`text-[15px] ${
+                            item.status === "passed"
+                              ? "text-muted line-through"
+                              : "text-ink"
+                          }`}
+                        >
+                          {item.title}
+                        </p>
+                        <p className="mt-0.5 text-[13px] text-muted">
+                          {item.stageName}
+                          {item.notes ? ` · ${item.notes}` : ""}
+                        </p>
+                      </div>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleDeleteCheck(item.id)}
+                      aria-label="删除验收项"
+                      className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-muted hover:bg-subtle hover:text-warn"
                     >
                       <Trash2 className="h-4 w-4" />
                     </button>
                   </div>
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
-      )}
-
-      {tab === "checklists" && (
-        <div className="space-y-4">
-          <div className="flex items-center justify-between">
-            <p className="text-[13px] text-muted tabular-nums">
-              已通过 {checklists.filter((c) => c.status === "passed").length}/
-              {checklists.length} 项
-            </p>
-            <button
-              type="button"
-              onClick={() => setCheckSheetOpen(true)}
-              className="inline-flex h-10 items-center gap-1.5 rounded-lg bg-accent px-3.5 text-[13px] font-medium text-white"
-            >
-              <Plus className="h-4 w-4" />
-              <span>新增验收项</span>
-            </button>
+                ))}
+              </div>
+            )}
           </div>
+        )}
 
-          {checklists.length === 0 ? (
-            <div className="rounded-xl border border-hairline bg-surface p-8 text-center text-[13px] text-muted">
-              暂无验收项
-            </div>
-          ) : (
-            <div className="divide-y divide-hairline rounded-xl border border-hairline bg-surface px-4">
-              {checklists.map((item) => (
-                <div
-                  key={item.id}
-                  className="flex items-start justify-between gap-2 py-3.5"
+        {tab === "quotes" && (
+          <div className="space-y-5">
+            {/* Inline Quote Composer Card */}
+            <form
+              onSubmit={handleAddQuote}
+              className="space-y-3 rounded-xl border border-hairline bg-surface p-4"
+            >
+              <div className="grid grid-cols-2 gap-2.5">
+                <input
+                  type="text"
+                  required
+                  value={qCategory}
+                  onChange={(e) => setQCategory(e.target.value)}
+                  placeholder="品类，例如：阳台封窗"
+                  className="h-10 min-w-0 rounded-lg border border-hairline bg-canvas px-3 text-[16px] text-ink outline-none focus:border-accent"
+                />
+                <input
+                  type="number"
+                  min={0}
+                  value={qAmount}
+                  onChange={(e) => setQAmount(e.target.value)}
+                  placeholder="报价（元）"
+                  className="h-10 min-w-0 rounded-lg border border-hairline bg-canvas px-3 text-[16px] text-ink outline-none focus:border-accent"
+                />
+              </div>
+              <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                <input
+                  type="text"
+                  required
+                  value={qVendor}
+                  onChange={(e) => setQVendor(e.target.value)}
+                  placeholder="商家 / 品牌名称"
+                  className="h-10 min-w-0 rounded-lg border border-hairline bg-canvas px-3 text-[16px] text-ink outline-none focus:border-accent"
+                />
+                <input
+                  type="text"
+                  value={qContact}
+                  onChange={(e) => setQContact(e.target.value)}
+                  placeholder="联系人或门店（选填）"
+                  className="h-10 min-w-0 rounded-lg border border-hairline bg-canvas px-3 text-[16px] text-ink outline-none focus:border-accent"
+                />
+              </div>
+              <textarea
+                rows={2}
+                value={qSpecs}
+                onChange={(e) => setQSpecs(e.target.value)}
+                placeholder="核心配置与优缺点（例如：108系列、壁厚2.0mm、PA66隔热条...）"
+                className="w-full resize-none rounded-lg border border-hairline bg-canvas p-3 text-[16px] text-ink outline-none focus:border-accent"
+              />
+              <div className="flex items-center justify-between border-t border-hairline pt-3">
+                <span className="text-[13px] text-muted tabular-nums">
+                  共 {quotes.length} 家比价记录
+                </span>
+                <button
+                  type="submit"
+                  disabled={savingQuote || !qCategory.trim() || !qVendor.trim()}
+                  className="h-9 shrink-0 whitespace-nowrap rounded-lg bg-accent px-4 text-[13px] font-medium text-white transition-opacity duration-150 disabled:opacity-40"
                 >
-                  <button
-                    type="button"
-                    onClick={() => toggleCheck(item)}
-                    className="flex min-w-0 flex-1 items-start gap-3 text-left"
+                  {savingQuote ? "保存中..." : "保存比价"}
+                </button>
+              </div>
+            </form>
+
+            {quotes.length === 0 ? (
+              <div className="rounded-xl border border-hairline bg-surface p-8 text-center text-[13px] text-muted">
+                暂无比价记录
+              </div>
+            ) : (
+              <div className="space-y-3">
+                {quotes.map((q) => (
+                  <div
+                    key={q.id}
+                    className="rounded-xl border border-hairline bg-surface p-4"
                   >
-                    <span
-                      className={`mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded border ${
-                        item.status === "passed"
-                          ? "border-done bg-done text-white"
-                          : "border-hairline bg-canvas text-transparent"
-                      }`}
-                    >
-                      {item.status === "passed" ? (
-                        <Check className="h-3.5 w-3.5" />
-                      ) : (
-                        <Circle className="h-3 w-3" />
-                      )}
-                    </span>
-                    <div className="min-w-0 flex-1">
-                      <p
-                        className={`text-[15px] ${
-                          item.status === "passed"
-                            ? "text-muted line-through"
-                            : "text-ink"
-                        }`}
-                      >
-                        {item.title}
+                    <div className="flex items-baseline justify-between gap-2">
+                      <p className="text-[15px] font-semibold text-ink">
+                        {q.vendorName}
+                        {q.status === "selected" ? "（已选定）" : ""}
                       </p>
-                      <p className="mt-0.5 text-[13px] text-muted">
-                        {item.stageName}
-                        {item.notes ? ` · ${item.notes}` : ""}
+                      <p className="text-[16px] font-semibold text-accent tabular-nums">
+                        {q.quotedAmount != null
+                          ? `¥${q.quotedAmount.toLocaleString()}`
+                          : "待报价"}
                       </p>
                     </div>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleDeleteCheck(item.id)}
-                    aria-label="删除验收项"
-                    className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-muted hover:bg-subtle hover:text-warn"
-                  >
-                    <Trash2 className="h-4 w-4" />
-                  </button>
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
-      )}
-
-      {tab === "quotes" && (
-        <div className="space-y-4">
-          <div className="flex items-center justify-between">
-            <p className="text-[13px] text-muted tabular-nums">
-              共 {quotes.length} 家比价记录
-            </p>
-            <button
-              type="button"
-              onClick={() => setQuoteSheetOpen(true)}
-              className="inline-flex h-10 items-center gap-1.5 rounded-lg bg-accent px-3.5 text-[13px] font-medium text-white"
-            >
-              <Plus className="h-4 w-4" />
-              <span>新增比价</span>
-            </button>
-          </div>
-
-          {quotes.length === 0 ? (
-            <div className="rounded-xl border border-hairline bg-surface p-8 text-center text-[13px] text-muted">
-              暂无比价记录
-            </div>
-          ) : (
-            <div className="space-y-3">
-              {quotes.map((q) => (
-                <div
-                  key={q.id}
-                  className="rounded-xl border border-hairline bg-surface p-4"
-                >
-                  <div className="flex items-baseline justify-between gap-2">
-                    <p className="text-[15px] font-semibold text-ink">
-                      {q.vendorName}
-                      {q.status === "selected" ? "（已选定）" : ""}
+                    <p className="mt-1 text-[13px] text-muted">
+                      {q.category}
+                      {q.contactInfo ? ` · ${q.contactInfo}` : ""}
                     </p>
-                    <p className="text-[16px] font-semibold text-accent tabular-nums">
-                      {q.quotedAmount != null
-                        ? `¥${q.quotedAmount.toLocaleString()}`
-                        : "待报价"}
-                    </p>
-                  </div>
-                  <p className="mt-1 text-[13px] text-muted">
-                    {q.category}
-                    {q.contactInfo ? ` · ${q.contactInfo}` : ""}
-                  </p>
-                  {q.specsText && (
-                    <p className="mt-2 text-[15px] text-ink">{q.specsText}</p>
-                  )}
-                  <div className="mt-3 flex items-center justify-end gap-3 border-t border-hairline pt-2.5">
-                    {q.status !== "selected" && (
+                    {q.specsText && (
+                      <p className="mt-2 text-[15px] text-ink">{q.specsText}</p>
+                    )}
+                    <div className="mt-3 flex items-center justify-end gap-3 border-t border-hairline pt-2.5">
+                      {q.status !== "selected" && (
+                        <button
+                          type="button"
+                          onClick={() => handleSelectAndConvert(q)}
+                          className="inline-flex items-center gap-1 text-[13px] font-medium text-accent"
+                        >
+                          <ArrowRightLeft className="h-3.5 w-3.5" />
+                          <span>选定并转入预算</span>
+                        </button>
+                      )}
                       <button
                         type="button"
-                        onClick={() => handleSelectAndConvert(q)}
-                        className="inline-flex items-center gap-1 text-[13px] font-medium text-accent"
+                        onClick={() => handleDeleteQuote(q.id)}
+                        className="text-[13px] text-muted hover:text-warn"
                       >
-                        <ArrowRightLeft className="h-3.5 w-3.5" />
-                        <span>选定并转入预算</span>
+                        删除
                       </button>
-                    )}
-                    <button
-                      type="button"
-                      onClick={() => handleDeleteQuote(q.id)}
-                      className="text-[13px] text-muted hover:text-warn"
-                    >
-                      删除
-                    </button>
+                    </div>
                   </div>
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
-      )}
+                ))}
+              </div>
+            )}
+          </div>
+        )}
       </div>
 
       {/* Room Manager Sheet */}
@@ -650,237 +782,6 @@ export function RenovationWorkspace({
         rooms={rooms}
         onChanged={reloadRooms}
       />
-
-      {/* Add Expense Sheet */}
-      <BottomSheet
-        open={expenseSheetOpen}
-        onClose={() => setExpenseSheetOpen(false)}
-        title="记一笔账"
-      >
-        <form onSubmit={handleAddExpense} className="space-y-4">
-          <div>
-            <label className="block text-[13px] font-medium text-muted">
-              项目名称
-            </label>
-            <input
-              type="text"
-              required
-              value={expTitle}
-              onChange={(e) => setExpTitle(e.target.value)}
-              placeholder="例如：阳台断桥铝封窗定金"
-              className="mt-1.5 h-11 w-full rounded-lg border border-hairline bg-canvas px-3 text-[16px] text-ink outline-none focus:border-accent"
-            />
-          </div>
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className="block text-[13px] font-medium text-muted">
-                分类
-              </label>
-              <select
-                value={expCategory}
-                onChange={(e) => setExpCategory(e.target.value)}
-                className="mt-1.5 h-11 w-full rounded-lg border border-hairline bg-canvas px-3 text-[16px] text-ink outline-none focus:border-accent"
-              >
-                {EXPENSE_CATEGORIES.map((c) => (
-                  <option key={c} value={c}>
-                    {c}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div>
-              <label className="block text-[13px] font-medium text-muted">
-                商家（选填）
-              </label>
-              <input
-                type="text"
-                value={expVendor}
-                onChange={(e) => setExpVendor(e.target.value)}
-                placeholder="商家名称"
-                className="mt-1.5 h-11 w-full rounded-lg border border-hairline bg-canvas px-3 text-[16px] text-ink outline-none focus:border-accent"
-              />
-            </div>
-          </div>
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className="block text-[13px] font-medium text-muted">
-                预算 / 合同总额（元）
-              </label>
-              <input
-                type="number"
-                min={0}
-                step="0.01"
-                value={expBudget}
-                onChange={(e) => setExpBudget(e.target.value)}
-                placeholder="0"
-                className="mt-1.5 h-11 w-full rounded-lg border border-hairline bg-canvas px-3 text-[16px] text-ink outline-none focus:border-accent"
-              />
-            </div>
-            <div>
-              <label className="block text-[13px] font-medium text-muted">
-                已付金额（元）
-              </label>
-              <input
-                type="number"
-                min={0}
-                step="0.01"
-                value={expPaid}
-                onChange={(e) => setExpPaid(e.target.value)}
-                placeholder="0"
-                className="mt-1.5 h-11 w-full rounded-lg border border-hairline bg-canvas px-3 text-[16px] text-ink outline-none focus:border-accent"
-              />
-            </div>
-          </div>
-          <button
-            type="submit"
-            disabled={savingExp}
-            className="flex h-11 w-full items-center justify-center rounded-lg bg-accent text-[15px] font-medium text-white disabled:opacity-50"
-          >
-            {savingExp ? "保存中..." : "保存账目"}
-          </button>
-        </form>
-      </BottomSheet>
-
-      {/* Add Checklist Sheet */}
-      <BottomSheet
-        open={checkSheetOpen}
-        onClose={() => setCheckSheetOpen(false)}
-        title="新增验收项"
-      >
-        <form onSubmit={handleAddChecklist} className="space-y-4">
-          <div>
-            <label className="block text-[13px] font-medium text-muted">
-              所属阶段
-            </label>
-            <select
-              required
-              value={chkStageId}
-              onChange={(e) => setChkStageId(e.target.value)}
-              className="mt-1.5 h-11 w-full rounded-lg border border-hairline bg-canvas px-3 text-[16px] text-ink outline-none focus:border-accent"
-            >
-              {stages.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.name}
-                </option>
-              ))}
-            </select>
-          </div>
-          <div>
-            <label className="block text-[13px] font-medium text-muted">
-              检查项内容
-            </label>
-            <input
-              type="text"
-              required
-              value={chkTitle}
-              onChange={(e) => setChkTitle(e.target.value)}
-              placeholder="例如：冷热水管打压 0.8MPa 保压 30 分钟"
-              className="mt-1.5 h-11 w-full rounded-lg border border-hairline bg-canvas px-3 text-[16px] text-ink outline-none focus:border-accent"
-            />
-          </div>
-          <div>
-            <label className="block text-[13px] font-medium text-muted">
-              备注（选填）
-            </label>
-            <input
-              type="text"
-              value={chkNotes}
-              onChange={(e) => setChkNotes(e.target.value)}
-              placeholder="验收标准或整改要求"
-              className="mt-1.5 h-11 w-full rounded-lg border border-hairline bg-canvas px-3 text-[16px] text-ink outline-none focus:border-accent"
-            />
-          </div>
-          <button
-            type="submit"
-            disabled={savingChk}
-            className="flex h-11 w-full items-center justify-center rounded-lg bg-accent text-[15px] font-medium text-white disabled:opacity-50"
-          >
-            {savingChk ? "保存中..." : "添加验收项"}
-          </button>
-        </form>
-      </BottomSheet>
-
-      {/* Add Quote Sheet */}
-      <BottomSheet
-        open={quoteSheetOpen}
-        onClose={() => setQuoteSheetOpen(false)}
-        title="新增商家比价"
-      >
-        <form onSubmit={handleAddQuote} className="space-y-4">
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className="block text-[13px] font-medium text-muted">
-                品类
-              </label>
-              <input
-                type="text"
-                required
-                value={qCategory}
-                onChange={(e) => setQCategory(e.target.value)}
-                placeholder="例如：阳台封窗"
-                className="mt-1.5 h-11 w-full rounded-lg border border-hairline bg-canvas px-3 text-[16px] text-ink outline-none focus:border-accent"
-              />
-            </div>
-            <div>
-              <label className="block text-[13px] font-medium text-muted">
-                报价（元）
-              </label>
-              <input
-                type="number"
-                min={0}
-                value={qAmount}
-                onChange={(e) => setQAmount(e.target.value)}
-                placeholder="例如：16800"
-                className="mt-1.5 h-11 w-full rounded-lg border border-hairline bg-canvas px-3 text-[16px] text-ink outline-none focus:border-accent"
-              />
-            </div>
-          </div>
-          <div>
-            <label className="block text-[13px] font-medium text-muted">
-              商家 / 品牌名称
-            </label>
-            <input
-              type="text"
-              required
-              value={qVendor}
-              onChange={(e) => setQVendor(e.target.value)}
-              placeholder="例如：某品牌系统窗专卖"
-              className="mt-1.5 h-11 w-full rounded-lg border border-hairline bg-canvas px-3 text-[16px] text-ink outline-none focus:border-accent"
-            />
-          </div>
-          <div>
-            <label className="block text-[13px] font-medium text-muted">
-              核心配置与优缺点
-            </label>
-            <textarea
-              rows={3}
-              value={qSpecs}
-              onChange={(e) => setQSpecs(e.target.value)}
-              placeholder="例如：108系列、壁厚2.0mm、PA66隔热条、三玻两腔、含吊装费"
-              className="mt-1.5 w-full rounded-lg border border-hairline bg-canvas p-3 text-[16px] text-ink outline-none focus:border-accent"
-            />
-          </div>
-          <div>
-            <label className="block text-[13px] font-medium text-muted">
-              联系方式 / 门店（仅自己可见）
-            </label>
-            <input
-              type="text"
-              value={qContact}
-              onChange={(e) => setQContact(e.target.value)}
-              placeholder="联系人或门店位置"
-              className="mt-1.5 h-11 w-full rounded-lg border border-hairline bg-canvas px-3 text-[16px] text-ink outline-none focus:border-accent"
-            />
-          </div>
-          <button
-            type="submit"
-            disabled={savingQuote}
-            className="flex h-11 w-full items-center justify-center rounded-lg bg-accent text-[15px] font-medium text-white disabled:opacity-50"
-          >
-            {savingQuote ? "保存中..." : "保存比价"}
-          </button>
-        </form>
-      </BottomSheet>
     </div>
   );
 }
