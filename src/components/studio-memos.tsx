@@ -11,7 +11,7 @@ import {
   Search,
   Trash2,
 } from "lucide-react";
-import { LocationPicker } from "@/components/location-picker";
+import { LocationPicker, type GeoCoords } from "@/components/location-picker";
 import {
   MultiPhotoPicker,
   commitPhotoDrafts,
@@ -26,6 +26,8 @@ export type MemoItem = {
   tags: string[];
   memoDate: string | null;
   locationName?: string | null;
+  locationLat?: number | null;
+  locationLng?: number | null;
   isPinned: boolean;
   isPublic: boolean;
   updatedAt: string;
@@ -62,6 +64,7 @@ export function StudioMemos({
   const [draftContent, setDraftContent] = useState("");
   const [draftDate, setDraftDate] = useState<string | null>(null);
   const [draftLocation, setDraftLocation] = useState("");
+  const [draftCoords, setDraftCoords] = useState<GeoCoords | null>(null);
   const [showLocationPicker, setShowLocationPicker] = useState(false);
   const [draftPinned, setDraftPinned] = useState(false);
   const [draftPhotos, setDraftPhotos] = useState<PhotoDraftItem[]>([]);
@@ -129,6 +132,8 @@ export function StudioMemos({
             tags: finalTags,
             memoDate: draftDate,
             locationName: draftLocation.trim() || null,
+            locationLat: draftCoords?.lat ?? null,
+            locationLng: draftCoords?.lng ?? null,
             isPinned: draftPinned,
             isPublic: false,
             mediaIds,
@@ -172,6 +177,7 @@ export function StudioMemos({
       setDraftContent("");
       setDraftDate(null);
       setDraftLocation("");
+      setDraftCoords(null);
       setShowLocationPicker(false);
       setDraftPinned(false);
       setDraftPhotos([]);
@@ -246,6 +252,7 @@ export function StudioMemos({
             <LocationPicker
               value={draftLocation}
               onChange={setDraftLocation}
+              onCoordsChange={setDraftCoords}
               disabled={saving}
               placeholder="所在位置"
             />

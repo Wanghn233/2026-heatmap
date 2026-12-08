@@ -11,7 +11,7 @@ import {
   Trash2,
   Users,
 } from "lucide-react";
-import { LocationPicker } from "@/components/location-picker";
+import { LocationPicker, type GeoCoords } from "@/components/location-picker";
 import {
   MultiPhotoPicker,
   commitPhotoDrafts,
@@ -28,6 +28,8 @@ export type MealRecordItem = {
   note: string | null;
   calories: number | null;
   locationName?: string | null;
+  locationLat?: number | null;
+  locationLng?: number | null;
   isShared: boolean;
   images: { id: number; url: string }[];
 };
@@ -116,6 +118,7 @@ export function HealthWorkspace({
   const [mealNote, setMealNote] = useState("");
   const [mealCalories, setMealCalories] = useState("");
   const [mealLocation, setMealLocation] = useState("");
+  const [mealCoords, setMealCoords] = useState<GeoCoords | null>(null);
   const [mealShared, setMealShared] = useState(false);
   const [mealPhotos, setMealPhotos] = useState<PhotoDraftItem[]>([]);
   const [showMealPhotos, setShowMealPhotos] = useState(true);
@@ -188,6 +191,8 @@ export function HealthWorkspace({
         note: mealNote.trim() || null,
         calories: mealCalories.trim() ? Number(mealCalories) : null,
         locationName: mealLocation.trim() || null,
+        locationLat: mealCoords?.lat ?? null,
+        locationLng: mealCoords?.lng ?? null,
         isShared: mealShared,
         mediaIds,
       };
@@ -227,6 +232,7 @@ export function HealthWorkspace({
       setMealNote("");
       setMealCalories("");
       setMealLocation("");
+      setMealCoords(null);
       setMealShared(false);
       setShowMealLocation(false);
       setShowMealCalories(false);
@@ -420,6 +426,7 @@ export function HealthWorkspace({
                 <LocationPicker
                   value={mealLocation}
                   onChange={setMealLocation}
+                  onCoordsChange={setMealCoords}
                   disabled={savingMeal}
                   placeholder="餐厅或用餐地点"
                 />

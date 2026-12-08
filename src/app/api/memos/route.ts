@@ -17,6 +17,8 @@ const createMemoSchema = z.object({
     .optional()
     .or(z.literal("")),
   locationName: z.string().trim().max(120).nullable().optional(),
+  locationLat: z.number().min(-90).max(90).nullable().optional(),
+  locationLng: z.number().min(-180).max(180).nullable().optional(),
   isPinned: z.boolean().default(false),
   isPublic: z.boolean().default(false),
   mediaIds: z.array(z.number().int().positive()).optional(),
@@ -108,6 +110,8 @@ export async function POST(request: Request) {
         tags: d.tags ?? [],
         memoDate: d.memoDate && d.memoDate.trim() ? d.memoDate.trim() : null,
         locationName: d.locationName || null,
+        locationLat: d.locationLat ?? null,
+        locationLng: d.locationLng ?? null,
         authorId: user.userId,
         isPinned: d.isPinned,
         isPublic: d.isPublic,

@@ -3,24 +3,34 @@
 import { useState } from "react";
 import { Loader2, LocateFixed, MapPin, X } from "lucide-react";
 
+export type GeoCoords = {
+  lat: number;
+  lng: number;
+};
+
 type PoiItem = {
   title: string;
   address: string;
+  lat?: number | null;
+  lng?: number | null;
 };
 
 export function LocationPicker({
   value,
   onChange,
+  onCoordsChange,
   disabled = false,
   placeholder = "所在位置（选填）",
 }: {
   value: string;
   onChange: (next: string) => void;
+  onCoordsChange?: (coords: GeoCoords | null) => void;
   disabled?: boolean;
   placeholder?: string;
 }) {
   const [locating, setLocating] = useState(false);
   const [pois, setPois] = useState<PoiItem[]>([]);
+  const [baseCoords, setBaseCoords] = useState<GeoCoords | null>(null);
   const [hint, setHint] = useState<string | null>(null);
 
   const handleLocate = () => {
@@ -48,6 +58,13 @@ export function LocationPicker({
             return;
           }
 
+          const resolvedCoords: GeoCoords | null =
+            typeof data.lat === "number" && typeof data.lng === "number"
+              ? { lat: data.lat, lng: data.lng }
+              : { lat: latitude, lng: longitude };
+          setBaseCoords(resolvedCoords);
+          onCoordsChange?.(resolvedCoords);
+
           if (!data.configured) {
             setHint("请手动输入位置名称");
             return;
@@ -60,6 +77,9 @@ export function LocationPicker({
             onChange(data.recommended);
           } else if (list[0]?.title) {
             onChange(list[0].title);
+            if (typeof list[0].lat === "number" && typeof list[0].lng === "number") {
+              onCoordsChange?.({ lat: list[0].lat, lng: list[0].lng });
+            }
           } else {
             setHint("未识别到附近地点，请手动输入");
           }
@@ -94,7 +114,13 @@ export function LocationPicker({
             type="text"
             disabled={disabled}
             value={value}
-            onChange={(e) => onChange(e.target.value)}
+            onChange={(e) => {
+              const next = e.target.value;
+              onChange(next);
+              if (!next.trim()) {
+                onCoordsChange?.(null);
+              }
+            }}
             placeholder={placeholder}
             className="h-11 w-full min-w-0 rounded-lg border border-hairline bg-canvas pr-8 pl-9 text-[16px] text-ink outline-none focus:border-accent"
           />
@@ -104,6 +130,8 @@ export function LocationPicker({
               onClick={() => {
                 onChange("");
                 setPois([]);
+                setBaseCoords(null);
+                onCoordsChange?.(null);
               }}
               aria-label="清除位置"
               className="absolute right-2 flex h-7 w-7 items-center justify-center rounded-md text-muted hover:text-ink"
@@ -138,7 +166,14 @@ export function LocationPicker({
               <button
                 key={`${poi.title}-${poi.address}`}
                 type="button"
-                onClick={() => onChange(poi.title)}
+                onClick={() => {
+                  onChange(poi.title);
+                  if (typeof poi.lat === "number" && typeof poi.lng === "number") {
+                    onCoordsChange?.({ lat: poi.lat, lng: poi.lng });
+                  } else if (baseCoords) {
+                    onCoordsChange?.(baseCoords);
+                  }
+                }}
                 className={`h-8 shrink-0 rounded-md border px-2.5 text-[13px] transition-colors duration-150 ${
                   active
                     ? "border-accent bg-accent-soft text-accent"

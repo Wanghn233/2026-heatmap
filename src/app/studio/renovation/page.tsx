@@ -163,6 +163,8 @@ export default async function StudioRenovationPage() {
         roomId: e.roomId,
         roomName: e.roomId ? (roomMap.get(e.roomId) ?? "全屋") : "全屋",
         locationName: e.locationName,
+        locationLat: e.locationLat,
+        locationLng: e.locationLng,
         isPublic: e.isPublic,
         images: mediaByDiary.get(e.id) ?? [],
       }));

@@ -17,6 +17,8 @@ const updateDiarySchema = z.object({
   roomId: z.number().int().positive().nullable().optional(),
   tags: z.array(z.string().trim().min(1)).optional(),
   locationName: z.string().trim().max(120).nullable().optional(),
+  locationLat: z.number().min(-90).max(90).nullable().optional(),
+  locationLng: z.number().min(-180).max(180).nullable().optional(),
   isPublic: z.boolean().optional(),
   mediaIds: z.array(z.number().int().positive()).optional(),
 });
@@ -57,6 +59,8 @@ export async function PATCH(
     if (d.roomId !== undefined) updates.roomId = d.roomId;
     if (d.tags !== undefined) updates.tags = d.tags;
     if (d.locationName !== undefined) updates.locationName = d.locationName || null;
+    if (d.locationLat !== undefined) updates.locationLat = d.locationLat ?? null;
+    if (d.locationLng !== undefined) updates.locationLng = d.locationLng ?? null;
     if (d.isPublic !== undefined) updates.isPublic = d.isPublic;
     if (d.mediaIds !== undefined) updates.coverMediaId = d.mediaIds[0] ?? null;
 

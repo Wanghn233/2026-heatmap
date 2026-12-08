@@ -11,6 +11,8 @@ const createMealSchema = z.object({
   note: z.string().trim().max(300).nullable().optional(),
   calories: z.number().int().min(0).max(9999).nullable().optional(),
   locationName: z.string().trim().max(120).nullable().optional(),
+  locationLat: z.number().min(-90).max(90).nullable().optional(),
+  locationLng: z.number().min(-180).max(180).nullable().optional(),
   isShared: z.boolean().default(false),
   mediaId: z.number().int().positive().nullable().optional(),
   mediaIds: z.array(z.number().int().positive()).optional(),
@@ -110,6 +112,8 @@ export async function POST(request: Request) {
         note: d.note || null,
         calories: d.calories ?? null,
         locationName: d.locationName || null,
+        locationLat: d.locationLat ?? null,
+        locationLng: d.locationLng ?? null,
         isShared: d.isShared,
         mediaId: ids[0] ?? null,
       })

@@ -51,6 +51,8 @@ export default async function StudioMemosPage() {
         tags: m.tags,
         memoDate: m.memoDate,
         locationName: m.locationName,
+        locationLat: m.locationLat,
+        locationLng: m.locationLng,
         isPinned: m.isPinned,
         isPublic: m.isPublic,
         updatedAt: m.updatedAt.toISOString().slice(0, 10),

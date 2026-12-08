@@ -9,9 +9,15 @@ const STATEMENTS = [
   `CREATE INDEX IF NOT EXISTS media_assets_meal_idx ON media_assets (meal_id)`,
   `ALTER TABLE diary_entries ADD COLUMN IF NOT EXISTS author_id text`,
   `ALTER TABLE diary_entries ADD COLUMN IF NOT EXISTS location_name text`,
+  `ALTER TABLE diary_entries ADD COLUMN IF NOT EXISTS location_lat double precision`,
+  `ALTER TABLE diary_entries ADD COLUMN IF NOT EXISTS location_lng double precision`,
   `ALTER TABLE memos ADD COLUMN IF NOT EXISTS author_id text`,
   `ALTER TABLE memos ADD COLUMN IF NOT EXISTS location_name text`,
+  `ALTER TABLE memos ADD COLUMN IF NOT EXISTS location_lat double precision`,
+  `ALTER TABLE memos ADD COLUMN IF NOT EXISTS location_lng double precision`,
   `ALTER TABLE meals ADD COLUMN IF NOT EXISTS location_name text`,
+  `ALTER TABLE meals ADD COLUMN IF NOT EXISTS location_lat double precision`,
+  `ALTER TABLE meals ADD COLUMN IF NOT EXISTS location_lng double precision`,
   `ALTER TABLE weight_records ADD COLUMN IF NOT EXISTS user_id text`,
 ];
 

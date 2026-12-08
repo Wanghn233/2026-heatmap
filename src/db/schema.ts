@@ -2,6 +2,7 @@ import {
   AnyPgColumn,
   boolean,
   date,
+  doublePrecision,
   index,
   integer,
   jsonb,
@@ -93,6 +94,8 @@ export const diaryEntries = pgTable(
       .default(sql`'{}'::text[]`),
     coverMediaId: integer("cover_media_id"),
     locationName: text("location_name"),
+    locationLat: doublePrecision("location_lat"),
+    locationLng: doublePrecision("location_lng"),
     authorId: text("author_id"), // 'user1' | 'user2'
     isPublic: boolean("is_public").notNull().default(true),
     createdAt: timestamp("created_at", { withTimezone: true })
@@ -123,6 +126,8 @@ export const memos = pgTable(
       .default(sql`'{}'::text[]`),
     memoDate: date("memo_date"), // 可选快捷日期，设置后自动映射到年度热力图对应日期
     locationName: text("location_name"),
+    locationLat: doublePrecision("location_lat"),
+    locationLng: doublePrecision("location_lng"),
     authorId: text("author_id"), // 'user1' | 'user2'
     isPinned: boolean("is_pinned").notNull().default(false),
     isArchived: boolean("is_archived").notNull().default(false),
@@ -359,6 +364,8 @@ export const meals = pgTable(
     note: text("note"),
     calories: integer("calories"),
     locationName: text("location_name"),
+    locationLat: doublePrecision("location_lat"),
+    locationLng: doublePrecision("location_lng"),
     isShared: boolean("is_shared").notNull().default(false), // 两人一起吃，拍一次双方共享
     mediaId: integer("media_id").references(() => mediaAssets.id, {
       onDelete: "set null",

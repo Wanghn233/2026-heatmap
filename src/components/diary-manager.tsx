@@ -12,7 +12,7 @@ import {
   Trash2,
   X,
 } from "lucide-react";
-import { LocationPicker } from "@/components/location-picker";
+import { LocationPicker, type GeoCoords } from "@/components/location-picker";
 import {
   MultiPhotoPicker,
   commitPhotoDrafts,
@@ -31,6 +31,8 @@ export type DiaryItem = {
   roomId: number | null;
   roomName: string;
   locationName?: string | null;
+  locationLat?: number | null;
+  locationLng?: number | null;
   isPublic: boolean;
   images: UploadedPhoto[];
 };
@@ -79,6 +81,7 @@ export function DiaryManager({
     rooms[0] ? String(rooms[0].id) : "",
   );
   const [locationName, setLocationName] = useState("");
+  const [locationCoords, setLocationCoords] = useState<GeoCoords | null>(null);
   const [content, setContent] = useState("");
   const [isPublic, setIsPublic] = useState(true);
   const [photoItems, setPhotoItems] = useState<PhotoDraftItem[]>([]);
@@ -153,6 +156,7 @@ export function DiaryManager({
     setStageId(stages[0] ? String(stages[0].id) : "");
     setRoomId(rooms[0] ? String(rooms[0].id) : "");
     setLocationName("");
+    setLocationCoords(null);
     setIsPublic(true);
     setPhotoItems([]);
     setShowMeta(false);
@@ -172,6 +176,11 @@ export function DiaryManager({
     setStageId(diary.stageId ? String(diary.stageId) : "");
     setRoomId(diary.roomId ? String(diary.roomId) : "");
     setLocationName(diary.locationName ?? "");
+    setLocationCoords(
+      diary.locationLat != null && diary.locationLng != null
+        ? { lat: diary.locationLat, lng: diary.locationLng }
+        : null,
+    );
     setContent(diary.content);
     setIsPublic(diary.isPublic);
     setPhotoItems(
@@ -219,6 +228,8 @@ export function DiaryManager({
         stageId: stageId ? Number(stageId) : null,
         roomId: roomId ? Number(roomId) : null,
         locationName: locationName.trim() || null,
+        locationLat: locationCoords?.lat ?? null,
+        locationLng: locationCoords?.lng ?? null,
         isPublic,
         mediaIds,
       };
@@ -396,6 +407,7 @@ export function DiaryManager({
             <LocationPicker
               value={locationName}
               onChange={setLocationName}
+              onCoordsChange={setLocationCoords}
               disabled={saving}
               placeholder="工地、建材市场或所在位置"
             />
