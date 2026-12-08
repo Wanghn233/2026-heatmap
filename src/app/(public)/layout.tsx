@@ -6,7 +6,7 @@ export default async function PublicLayout({
 }: {
   children: React.ReactNode;
 }) {
-  const siteName = process.env.NEXT_PUBLIC_SITE_NAME || "拾光志 · 2026";
+  const siteName = process.env.NEXT_PUBLIC_SITE_NAME || "拾光志";
   const isAuthed = await isAdminAuthenticated();
 
   return (

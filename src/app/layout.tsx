@@ -12,7 +12,7 @@ const inter = Inter({
   display: "swap",
 });
 
-const siteName = process.env.NEXT_PUBLIC_SITE_NAME || "拾光志 · 2026";
+const siteName = process.env.NEXT_PUBLIC_SITE_NAME || "拾光志";
 
 export const metadata: Metadata = {
   title: {

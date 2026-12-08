@@ -1,7 +1,7 @@
 import type { MetadataRoute } from "next";
 
 export default function manifest(): MetadataRoute.Manifest {
-  const siteName = process.env.NEXT_PUBLIC_SITE_NAME || "拾光志 · 2026";
+  const siteName = process.env.NEXT_PUBLIC_SITE_NAME || "拾光志";
   return {
     name: siteName,
     short_name: "拾光志",
