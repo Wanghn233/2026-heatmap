@@ -30,7 +30,7 @@ export default async function HomePage({
 }) {
   const params = await searchParams;
   if (params.view !== "public" && (await isAdminAuthenticated())) {
-    redirect("/studio");
+    redirect("/studio/year");
   }
 
   const dbReady = isDatabaseConfigured();

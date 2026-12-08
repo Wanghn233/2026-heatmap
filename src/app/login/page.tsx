@@ -8,7 +8,7 @@ import { ArrowLeft } from "lucide-react";
 function LoginForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const nextPath = searchParams.get("next") || "/studio";
+  const nextPath = searchParams.get("next") || "/studio/year";
 
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -33,7 +33,7 @@ function LoginForm() {
         return;
       }
 
-      router.push(nextPath.startsWith("/") ? nextPath : "/studio");
+      router.push(nextPath.startsWith("/") ? nextPath : "/studio/year");
       router.refresh();
     } catch {
       setError("网络异常，请稍后重试");

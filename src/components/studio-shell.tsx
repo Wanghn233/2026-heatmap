@@ -19,8 +19,8 @@ import {
 import { BottomSheet } from "@/components/bottom-sheet";
 
 const MOBILE_TABS = [
-  { href: "/studio", label: "今日", icon: LayoutDashboard, exact: true },
   { href: "/studio/year", label: "热力图", icon: CalendarDays },
+  { href: "/studio", label: "今日", icon: LayoutDashboard, exact: true },
   { href: "/studio/memos", label: "备忘", icon: StickyNote },
   { href: "/studio/renovation", label: "装修", icon: Hammer },
 ];
@@ -29,8 +29,8 @@ const DESKTOP_GROUPS = [
   {
     title: "日常空间",
     items: [
-      { href: "/studio", label: "今日总览", icon: LayoutDashboard, exact: true },
       { href: "/studio/year", label: "年度热力图", icon: CalendarDays },
+      { href: "/studio", label: "今日总览", icon: LayoutDashboard, exact: true },
       { href: "/studio/memos", label: "备忘录", icon: StickyNote },
       { href: "/studio/weight", label: "饮食与体重", icon: Utensils },
     ],
@@ -102,7 +102,7 @@ export function StudioShell({
       <aside className="hidden w-[216px] shrink-0 flex-col border-r border-hairline bg-surface md:flex">
         <div className="flex h-[54px] items-center justify-between border-b border-hairline px-5">
           <Link
-            href="/studio"
+            href="/studio/year"
             className="text-[16px] font-semibold tracking-[-0.02em] text-ink"
           >
             {siteName}
@@ -162,7 +162,7 @@ export function StudioShell({
         <header className="sticky top-0 z-30 border-b border-hairline bg-[var(--nav-bg)] pt-safe backdrop-blur-md md:hidden">
           <div className="flex h-[52px] items-center justify-between px-4">
             <Link
-              href="/studio"
+              href="/studio/year"
               className="text-[18px] font-semibold tracking-[-0.02em] text-ink"
             >
               工作台

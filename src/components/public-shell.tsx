@@ -62,7 +62,7 @@ export function PublicShell({
           </nav>
 
           <Link
-            href={isAuthed ? "/studio" : "/login"}
+            href={isAuthed ? "/studio/year" : "/login"}
             aria-label={isAuthed ? "进入工作台" : "管理员登录"}
             className="flex h-11 items-center gap-1.5 rounded-lg px-2.5 text-[13px] font-medium text-muted transition-colors duration-150 hover:bg-subtle hover:text-ink"
           >
