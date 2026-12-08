@@ -151,6 +151,7 @@ export function StudioShell({
         <div className="flex h-[54px] items-center justify-between border-b border-hairline px-5">
           <Link
             href="/studio/year"
+            replace
             className="text-[16px] font-semibold tracking-[-0.02em] text-ink"
           >
             {siteName}
@@ -171,6 +172,7 @@ export function StudioShell({
                     key={item.href}
                     href={item.href}
                     prefetch={true}
+                    replace
                     className={`flex h-10 items-center gap-2.5 rounded-lg px-2.5 text-[15px] font-medium transition-colors duration-150 ${
                       active
                         ? "bg-accent-soft text-accent"
@@ -212,6 +214,7 @@ export function StudioShell({
           <div className="flex h-[52px] items-center justify-between px-4">
             <Link
               href="/studio/year"
+              replace
               className="text-[18px] font-semibold tracking-[-0.02em] text-ink"
             >
               工作台
@@ -274,6 +277,7 @@ export function StudioShell({
                 key={item.href}
                 href={item.href}
                 prefetch={true}
+                replace
                 className={`flex flex-col items-center justify-center gap-1 text-[13px] font-medium transition-colors duration-150 ${
                   active ? "text-accent" : "text-muted"
                 }`}
