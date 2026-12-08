@@ -367,7 +367,7 @@ export function HealthWorkspace({
 
       {/* MEALS TAB */}
       {tab === "meals" && (
-        <div className="space-y-4">
+        <div key="meals" className="animate-tab-enter space-y-4">
           <div className="flex items-center gap-2">
             {(
               [
@@ -460,7 +460,7 @@ export function HealthWorkspace({
 
       {/* WEIGHT TAB */}
       {tab === "weight" && (
-        <div className="space-y-4">
+        <div key="weight" className="animate-tab-enter space-y-4">
           <div className="grid grid-cols-2 gap-3">
             {renderUserWeightCard(user1Name, user1Weights)}
             {renderUserWeightCard(user2Name, user2Weights)}

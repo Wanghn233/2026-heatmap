@@ -120,13 +120,13 @@ export function RoomManagerSheet({
     <BottomSheet open={open} onClose={onClose} title="管理空间">
       <div className="space-y-5">
         <form onSubmit={handleAdd} className="space-y-2.5">
-          <div className="grid grid-cols-[1fr_92px_44px] gap-2">
+          <div className="grid grid-cols-[minmax(0,1fr)_80px_44px] gap-2">
             <input
               type="text"
               value={newName}
               onChange={(e) => setNewName(e.target.value)}
-              placeholder="新增房间（如：书房、主卫）"
-              className="h-11 rounded-lg border border-hairline bg-canvas px-3 text-[16px] text-ink outline-none focus:border-accent"
+              placeholder="新增房间（如：书房）"
+              className="h-11 w-full min-w-0 rounded-lg border border-hairline bg-canvas px-3 text-[16px] text-ink outline-none focus:border-accent"
             />
             <input
               type="number"
@@ -134,14 +134,14 @@ export function RoomManagerSheet({
               min="0"
               value={newArea}
               onChange={(e) => setNewArea(e.target.value)}
-              placeholder="㎡(选填)"
-              className="h-11 rounded-lg border border-hairline bg-canvas px-2.5 text-[16px] text-ink outline-none focus:border-accent"
+              placeholder="㎡"
+              className="h-11 w-full min-w-0 rounded-lg border border-hairline bg-canvas px-2.5 text-[16px] text-ink outline-none focus:border-accent"
             />
             <button
               type="submit"
               disabled={busy || !newName.trim()}
               aria-label="新增空间"
-              className="flex h-11 w-11 items-center justify-center rounded-lg bg-accent text-white disabled:opacity-40"
+              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg bg-accent text-white disabled:opacity-40"
             >
               <Plus className="h-5 w-5" />
             </button>
@@ -162,12 +162,12 @@ export function RoomManagerSheet({
                 className="flex items-center justify-between gap-2 py-3"
               >
                 {isEditing ? (
-                  <div className="flex flex-1 items-center gap-2">
+                  <div className="flex min-w-0 flex-1 items-center gap-1.5">
                     <input
                       type="text"
                       value={editName}
                       onChange={(e) => setEditName(e.target.value)}
-                      className="h-9 flex-1 rounded-md border border-accent bg-surface px-2.5 text-[16px] text-ink outline-none"
+                      className="h-9 min-w-0 flex-1 rounded-md border border-accent bg-surface px-2.5 text-[16px] text-ink outline-none"
                     />
                     <input
                       type="number"
@@ -176,7 +176,7 @@ export function RoomManagerSheet({
                       value={editArea}
                       onChange={(e) => setEditArea(e.target.value)}
                       placeholder="㎡"
-                      className="h-9 w-20 rounded-md border border-hairline bg-surface px-2 text-[16px] text-ink outline-none focus:border-accent"
+                      className="h-9 w-16 min-w-0 shrink-0 rounded-md border border-hairline bg-surface px-2 text-[16px] text-ink outline-none focus:border-accent"
                     />
                     <button
                       type="button"

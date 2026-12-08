@@ -1,26 +1,46 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { X } from "lucide-react";
 
 type BottomSheetProps = {
   open: boolean;
   onClose: () => void;
   title: string;
+  size?: "default" | "fullscreen";
   children: React.ReactNode;
 };
 
 /**
- * Mobile-first Bottom Sheet that adapts to a right-side drawer on desktop.
+ * Mobile-first Bottom Sheet with smooth slide/fade enter & exit transitions.
+ * Supports `size="fullscreen"` for full-viewport mobile editors (e.g. diary composer).
  */
 export function BottomSheet({
   open,
   onClose,
   title,
+  size = "default",
   children,
 }: BottomSheetProps) {
+  const [mounted, setMounted] = useState(open);
+  const [visible, setVisible] = useState(false);
+
   useEffect(() => {
-    if (!open) return;
+    if (open) {
+      setMounted(true);
+      const raf1 = requestAnimationFrame(() => {
+        requestAnimationFrame(() => setVisible(true));
+      });
+      return () => cancelAnimationFrame(raf1);
+    }
+
+    setVisible(false);
+    const timer = window.setTimeout(() => setMounted(false), 230);
+    return () => window.clearTimeout(timer);
+  }, [open]);
+
+  useEffect(() => {
+    if (!mounted) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") onClose();
     };
@@ -31,9 +51,11 @@ export function BottomSheet({
       document.body.style.overflow = prevOverflow;
       window.removeEventListener("keydown", onKeyDown);
     };
-  }, [open, onClose]);
+  }, [mounted, onClose]);
 
-  if (!open) return null;
+  if (!mounted) return null;
+
+  const isFullscreen = size === "fullscreen";
 
   return (
     <div
@@ -42,18 +64,33 @@ export function BottomSheet({
       aria-modal="true"
       aria-label={title}
     >
+      {/* Backdrop fade */}
       <div
-        className="fixed inset-0 bg-black/40 transition-opacity duration-200 ease-[cubic-bezier(0.22,1,0.36,1)]"
         onClick={onClose}
+        className={`fixed inset-0 bg-black/40 transition-opacity duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+          visible ? "opacity-100" : "opacity-0"
+        }`}
       />
 
-      <div className="relative z-10 flex max-h-[88dvh] w-full flex-col rounded-t-2xl border-t border-hairline bg-surface pb-safe shadow-xl transition-transform duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] md:max-h-none md:h-dvh md:w-[420px] md:rounded-none md:border-t-0 md:border-l">
-        {/* Mobile grab handle */}
-        <div className="flex justify-center pt-2.5 pb-1 md:hidden">
-          <span className="h-1 w-9 rounded-full bg-hairline" />
-        </div>
+      {/* Panel slide */}
+      <div
+        className={`relative z-10 flex w-full flex-col bg-surface pb-safe shadow-xl transition-[transform,opacity] duration-[220ms] ease-[cubic-bezier(0.22,1,0.36,1)] ${
+          isFullscreen
+            ? "h-dvh max-h-dvh rounded-none pt-safe md:w-[560px] md:border-l md:border-hairline md:pt-0"
+            : "max-h-[88dvh] rounded-t-2xl border-t border-hairline md:h-dvh md:max-h-none md:w-[420px] md:rounded-none md:border-t-0 md:border-l"
+        } ${
+          visible
+            ? "translate-y-0 opacity-100 md:translate-x-0"
+            : "translate-y-full opacity-95 md:translate-y-0 md:translate-x-full"
+        }`}
+      >
+        {!isFullscreen && (
+          <div className="flex justify-center pt-2.5 pb-1 md:hidden">
+            <span className="h-1 w-9 rounded-full bg-hairline" />
+          </div>
+        )}
 
-        <div className="flex items-center justify-between border-b border-hairline px-5 py-3.5">
+        <div className="flex shrink-0 items-center justify-between border-b border-hairline px-5 py-3.5">
           <h2 className="text-[18px] font-semibold tracking-[-0.02em] text-ink">
             {title}
           </h2>

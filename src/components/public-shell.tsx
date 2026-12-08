@@ -72,7 +72,10 @@ export function PublicShell({
         </div>
       </header>
 
-      <main className="mx-auto w-full max-w-4xl flex-1 px-4 pt-5 pb-tabbar md:px-6 md:pb-12">
+      <main
+        key={pathname}
+        className="animate-tab-enter mx-auto w-full max-w-4xl flex-1 px-4 pt-5 pb-tabbar md:px-6 md:pb-12"
+      >
         {children}
       </main>
 

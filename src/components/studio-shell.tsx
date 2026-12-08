@@ -187,7 +187,10 @@ export function StudioShell({
           </div>
         </header>
 
-        <main className="mx-auto w-full max-w-5xl flex-1 px-4 pt-5 pb-tabbar md:px-8 md:py-7">
+        <main
+          key={pathname}
+          className="animate-tab-enter mx-auto w-full max-w-5xl flex-1 px-4 pt-5 pb-tabbar md:px-8 md:py-7"
+        >
           {children}
         </main>
       </div>

@@ -392,24 +392,25 @@ export function RenovationWorkspace({
         ))}
       </div>
 
-      {tab === "diary" && (
-        <DiaryManager
-          diaries={diaries}
-          stages={stages.map((s) => ({ id: s.id, name: s.name }))}
-          rooms={rooms}
-          autoOpenNew={action === "new-diary"}
-          onChanged={reloadDiariesAndStages}
-        />
-      )}
+      <div key={tab} className="animate-tab-enter">
+        {tab === "diary" && (
+          <DiaryManager
+            diaries={diaries}
+            stages={stages.map((s) => ({ id: s.id, name: s.name }))}
+            rooms={rooms}
+            autoOpenNew={action === "new-diary"}
+            onChanged={reloadDiariesAndStages}
+          />
+        )}
 
-      {tab === "gantt" && (
-        <GanttChart
-          stages={stages}
-          diaries={diaries}
-          editable
-          onChanged={reloadDiariesAndStages}
-        />
-      )}
+        {tab === "gantt" && (
+          <GanttChart
+            stages={stages}
+            diaries={diaries}
+            editable
+            onChanged={reloadDiariesAndStages}
+          />
+        )}
 
       {tab === "budget" && (
         <div className="space-y-4">
@@ -640,6 +641,7 @@ export function RenovationWorkspace({
           )}
         </div>
       )}
+      </div>
 
       {/* Room Manager Sheet */}
       <RoomManagerSheet

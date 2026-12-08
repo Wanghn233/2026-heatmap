@@ -341,6 +341,7 @@ export function DiaryManager({
         open={sheetOpen}
         onClose={() => setSheetOpen(false)}
         title={editing ? "编辑施工日记" : "写施工日记"}
+        size="fullscreen"
       >
         <form onSubmit={handleSubmit} className="space-y-4">
           <div>
@@ -413,7 +414,7 @@ export function DiaryManager({
               正文记录
             </label>
             <textarea
-              rows={5}
+              rows={8}
               required
               value={content}
               onChange={(e) => setContent(e.target.value)}
