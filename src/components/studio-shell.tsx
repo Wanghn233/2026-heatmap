@@ -170,6 +170,7 @@ export function StudioShell({
                   <Link
                     key={item.href}
                     href={item.href}
+                    prefetch={true}
                     className={`flex h-10 items-center gap-2.5 rounded-lg px-2.5 text-[15px] font-medium transition-colors duration-150 ${
                       active
                         ? "bg-accent-soft text-accent"
@@ -272,6 +273,7 @@ export function StudioShell({
               <Link
                 key={item.href}
                 href={item.href}
+                prefetch={true}
                 className={`flex flex-col items-center justify-center gap-1 text-[13px] font-medium transition-colors duration-150 ${
                   active ? "text-accent" : "text-muted"
                 }`}
