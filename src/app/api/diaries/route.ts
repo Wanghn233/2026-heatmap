@@ -71,7 +71,7 @@ export async function GET() {
         url:
           m.bucketType === "public"
             ? getPublicAssetUrl(m.objectKey)
-            : `/api/media/${m.id}/signed-url`,
+            : `/api/media/${m.id}/signed-url?raw=1`,
         caption: m.caption ?? "",
         width: m.width,
         height: m.height,

@@ -20,6 +20,7 @@ import {
 } from "@/components/multi-photo-picker";
 import { SocialBar } from "@/components/social-bar";
 import type { CommentItem, ReactionItem } from "@/lib/interactions";
+import { readLocalCache, writeLocalCache } from "@/lib/local-cache";
 
 export type MemoItem = {
   id: number;
@@ -85,7 +86,46 @@ export function StudioMemos({
 
   useEffect(() => {
     setTodayStr(getLocalTodayYmd());
-  }, []);
+    if (!dbConnected) {
+      const cached = readLocalCache<MemoItem[]>("memos");
+      if (cached && cached.length > 0) setMemos(cached);
+    }
+  }, [dbConnected]);
+
+  useEffect(() => {
+    if (dbConnected) {
+      writeLocalCache("memos", memos);
+    }
+  }, [dbConnected, memos]);
+
+  useEffect(() => {
+    if (!dbConnected) return;
+    const syncLatest = async () => {
+      if (document.visibilityState !== "visible") return;
+      try {
+        const res = await fetch("/api/memos", { cache: "no-store" });
+        if (!res.ok) return;
+        const data = await res.json().catch(() => ({}));
+        if (data.dbReady && Array.isArray(data.memos)) {
+          const normalized: MemoItem[] = data.memos.map(
+            (m: MemoItem & { updatedAt?: string }) => ({
+              ...m,
+              updatedAt: String(m.updatedAt ?? "").slice(0, 10),
+            }),
+          );
+          setMemos((prev) =>
+            JSON.stringify(prev) === JSON.stringify(normalized)
+              ? prev
+              : normalized,
+          );
+        }
+      } catch {
+        // Ignore offline errors
+      }
+    };
+    document.addEventListener("visibilitychange", syncLatest);
+    return () => document.removeEventListener("visibilitychange", syncLatest);
+  }, [dbConnected]);
 
   const allTags = useMemo(() => {
     const set = new Set<string>();

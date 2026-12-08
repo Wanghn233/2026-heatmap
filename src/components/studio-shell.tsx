@@ -17,6 +17,10 @@ import {
   Utensils,
 } from "lucide-react";
 import { BottomSheet } from "@/components/bottom-sheet";
+import {
+  clearAllLocalCaches,
+  clearServiceWorkerPrivateCaches,
+} from "@/lib/local-cache";
 
 const MOBILE_TABS = [
   { href: "/studio/year", label: "热力图", icon: CalendarDays },
@@ -133,6 +137,8 @@ export function StudioShell({
     exact ? pathname === href : pathname.startsWith(href);
 
   const handleLogout = async () => {
+    clearAllLocalCaches();
+    clearServiceWorkerPrivateCaches();
     await fetch("/api/auth/logout", { method: "POST" });
     router.push("/");
     router.refresh();

@@ -11,6 +11,7 @@ import {
   X,
 } from "lucide-react";
 import { BottomSheet } from "@/components/bottom-sheet";
+import { readLocalCache, writeLocalCache } from "@/lib/local-cache";
 
 export type HeatmapTaskItem = {
   id: number;
@@ -186,7 +187,53 @@ export function StudioHeatmap({
 
   useEffect(() => {
     setTodayStr(getLocalTodayYmd());
-  }, []);
+    if (!dbConnected) {
+      const cached = readLocalCache<{
+        tasks: HeatmapTaskItem[];
+        emojis: Record<string, string>;
+      }>("heatmap");
+      if (cached) {
+        setTasks(cached.tasks);
+        setEmojis(cached.emojis);
+      }
+    }
+  }, [dbConnected]);
+
+  useEffect(() => {
+    if (dbConnected) {
+      writeLocalCache("heatmap", { tasks, emojis });
+    }
+  }, [dbConnected, tasks, emojis]);
+
+  useEffect(() => {
+    if (!dbConnected) return;
+    const syncLatest = async () => {
+      if (document.visibilityState !== "visible") return;
+      try {
+        const res = await fetch("/api/events", { cache: "no-store" });
+        if (!res.ok) return;
+        const data = await res.json().catch(() => ({}));
+        if (data.dbReady && Array.isArray(data.tasks)) {
+          setTasks((prev) =>
+            JSON.stringify(prev) === JSON.stringify(data.tasks)
+              ? prev
+              : data.tasks,
+          );
+          if (data.emojis && typeof data.emojis === "object") {
+            setEmojis((prev) =>
+              JSON.stringify(prev) === JSON.stringify(data.emojis)
+                ? prev
+                : data.emojis,
+            );
+          }
+        }
+      } catch {
+        // Ignore offline errors
+      }
+    };
+    document.addEventListener("visibilitychange", syncLatest);
+    return () => document.removeEventListener("visibilitychange", syncLatest);
+  }, [dbConnected]);
 
   const displayYear = Number(todayStr.slice(0, 4)) || 2026;
   const allRows = useMemo(

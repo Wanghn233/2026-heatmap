@@ -20,6 +20,7 @@ import {
 } from "@/components/multi-photo-picker";
 import { SocialBar } from "@/components/social-bar";
 import type { CommentItem, ReactionItem } from "@/lib/interactions";
+import { readLocalCache, writeLocalCache } from "@/lib/local-cache";
 import { calculateYunmaiMetrics } from "@/lib/yunmai-metrics";
 
 export type MealRecordItem = {
@@ -149,6 +150,50 @@ export function HealthWorkspace({
       mealNoteRef.current?.focus();
     }
   }, [autoNewMeal]);
+
+  useEffect(() => {
+    if (!dbConnected) {
+      const cachedMeals = readLocalCache<MealRecordItem[]>("meals");
+      const cachedWeights = readLocalCache<WeightRecordItem[]>("weights");
+      if (cachedMeals && cachedMeals.length > 0) setMeals(cachedMeals);
+      if (cachedWeights && cachedWeights.length > 0) setWeights(cachedWeights);
+    }
+  }, [dbConnected]);
+
+  useEffect(() => {
+    if (dbConnected) {
+      writeLocalCache("meals", meals);
+    }
+  }, [dbConnected, meals]);
+
+  useEffect(() => {
+    if (dbConnected) {
+      writeLocalCache("weights", weights);
+    }
+  }, [dbConnected, weights]);
+
+  useEffect(() => {
+    if (!dbConnected) return;
+    const syncLatest = async () => {
+      if (document.visibilityState !== "visible") return;
+      try {
+        const res = await fetch("/api/meals", { cache: "no-store" });
+        if (!res.ok) return;
+        const data = await res.json().catch(() => ({}));
+        if (data.dbReady && Array.isArray(data.meals)) {
+          setMeals((prev) =>
+            JSON.stringify(prev) === JSON.stringify(data.meals)
+              ? prev
+              : data.meals,
+          );
+        }
+      } catch {
+        // Ignore offline errors
+      }
+    };
+    document.addEventListener("visibilitychange", syncLatest);
+    return () => document.removeEventListener("visibilitychange", syncLatest);
+  }, [dbConnected]);
 
   const userName = (uid: string | null) =>
     uid === "user2" ? user2Name : user1Name;
