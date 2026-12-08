@@ -115,6 +115,9 @@ export function HealthWorkspace({
   const [tab, setTab] = useState<"meals" | "weight">(initialTab);
   const [meals, setMeals] = useState<MealRecordItem[]>(initialMeals);
   const [weights, setWeights] = useState<WeightRecordItem[]>(initialWeights);
+  const [hydrated, setHydrated] = useState(
+    initialMeals.length > 0 || initialWeights.length > 0,
+  );
   const [mealFilterUser, setMealFilterUser] = useState<
     "all" | "user1" | "user2"
   >("all");
@@ -159,8 +162,11 @@ export function HealthWorkspace({
   useEffect(() => {
     const cachedMeals = readLocalCache<MealRecordItem[]>("meals");
     const cachedWeights = readLocalCache<WeightRecordItem[]>("weights");
-    if (cachedMeals && cachedMeals.length > 0) setMeals(cachedMeals);
-    if (cachedWeights && cachedWeights.length > 0) setWeights(cachedWeights);
+    if (cachedMeals || cachedWeights) {
+      if (cachedMeals && cachedMeals.length > 0) setMeals(cachedMeals);
+      if (cachedWeights && cachedWeights.length > 0) setWeights(cachedWeights);
+      setHydrated(true);
+    }
   }, []);
 
   useEffect(() => {
@@ -176,7 +182,10 @@ export function HealthWorkspace({
   }, [dbConnected, weights]);
 
   useEffect(() => {
-    if (!dbConnected) return;
+    if (!dbConnected) {
+      setHydrated(true);
+      return;
+    }
     const syncLatest = async () => {
       try {
         const [mealsRes, weightRes] = await Promise.all([
@@ -219,6 +228,8 @@ export function HealthWorkspace({
         }
       } catch {
         // Ignore offline errors
+      } finally {
+        setHydrated(true);
       }
     };
     syncLatest();
@@ -627,7 +638,22 @@ export function HealthWorkspace({
             ))}
           </div>
 
-          {mealsByDate.length === 0 ? (
+          {!hydrated ? (
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              {[1, 2].map((n) => (
+                <div
+                  key={n}
+                  className="overflow-hidden rounded-xl border border-hairline bg-surface"
+                >
+                  <div className="aspect-[4/3] w-full animate-pulse bg-subtle" />
+                  <div className="space-y-2 p-3.5">
+                    <div className="h-3.5 w-1/3 animate-pulse rounded bg-subtle" />
+                    <div className="h-4 w-3/4 animate-pulse rounded bg-subtle" />
+                  </div>
+                </div>
+              ))}
+            </div>
+          ) : mealsByDate.length === 0 ? (
             <div className="rounded-xl border border-hairline bg-surface p-8 text-center text-[13px] text-muted">
               暂无食记
             </div>
@@ -797,7 +823,16 @@ export function HealthWorkspace({
             </div>
           </form>
 
-          {weights.length === 0 ? (
+          {!hydrated ? (
+            <div className="divide-y divide-hairline rounded-xl border border-hairline bg-surface px-4">
+              {[1, 2, 3].map((n) => (
+                <div key={n} className="space-y-2 py-3.5">
+                  <div className="h-4 w-1/3 animate-pulse rounded bg-subtle" />
+                  <div className="h-3 w-1/2 animate-pulse rounded bg-subtle" />
+                </div>
+              ))}
+            </div>
+          ) : weights.length === 0 ? (
             <div className="rounded-xl border border-hairline bg-surface p-8 text-center text-[13px] text-muted">
               暂无体重记录
             </div>

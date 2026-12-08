@@ -99,6 +99,11 @@ export function RenovationWorkspace({
   const [checklists, setChecklists] =
     useState<ChecklistItem[]>(initialChecklists);
   const [quotes, setQuotes] = useState<QuoteItem[]>(initialQuotes);
+  const [hydrated, setHydrated] = useState(
+    initialDiaries.length > 0 ||
+      initialStages.length > 0 ||
+      initialExpenses.length > 0,
+  );
   const [roomSheetOpen, setRoomSheetOpen] = useState(false);
 
   // Inline Expense Form
@@ -153,6 +158,7 @@ export function RenovationWorkspace({
       if (Array.isArray(cached.expenses)) setExpenses(cached.expenses);
       if (Array.isArray(cached.checklists)) setChecklists(cached.checklists);
       if (Array.isArray(cached.quotes)) setQuotes(cached.quotes);
+      setHydrated(true);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -247,7 +253,10 @@ export function RenovationWorkspace({
   }, []);
 
   useEffect(() => {
-    if (!dbConnected) return;
+    if (!dbConnected) {
+      setHydrated(true);
+      return;
+    }
     const syncAll = async () => {
       try {
         await Promise.all([
@@ -259,6 +268,8 @@ export function RenovationWorkspace({
         ]);
       } catch {
         // Ignore offline errors
+      } finally {
+        setHydrated(true);
       }
     };
     syncAll();
@@ -473,6 +484,7 @@ export function RenovationWorkspace({
             stages={stages.map((s) => ({ id: s.id, name: s.name }))}
             rooms={rooms}
             autoOpenNew={action === "new-diary"}
+            loading={!hydrated}
             onChanged={reloadDiariesAndStages}
           />
         )}
@@ -577,7 +589,16 @@ export function RenovationWorkspace({
               </div>
             </form>
 
-            {expenses.length === 0 ? (
+            {!hydrated ? (
+              <div className="divide-y divide-hairline rounded-xl border border-hairline bg-surface px-4">
+                {[1, 2, 3].map((n) => (
+                  <div key={n} className="space-y-2 py-3.5">
+                    <div className="h-4 w-1/2 animate-pulse rounded bg-subtle" />
+                    <div className="h-3 w-1/3 animate-pulse rounded bg-subtle" />
+                  </div>
+                ))}
+              </div>
+            ) : expenses.length === 0 ? (
               <div className="rounded-xl border border-hairline bg-surface p-8 text-center text-[13px] text-muted">
                 暂无账目记录
               </div>
@@ -673,7 +694,16 @@ export function RenovationWorkspace({
               </div>
             </form>
 
-            {checklists.length === 0 ? (
+            {!hydrated ? (
+              <div className="divide-y divide-hairline rounded-xl border border-hairline bg-surface px-4">
+                {[1, 2, 3].map((n) => (
+                  <div key={n} className="space-y-2 py-3.5">
+                    <div className="h-4 w-2/3 animate-pulse rounded bg-subtle" />
+                    <div className="h-3 w-1/3 animate-pulse rounded bg-subtle" />
+                  </div>
+                ))}
+              </div>
+            ) : checklists.length === 0 ? (
               <div className="rounded-xl border border-hairline bg-surface p-8 text-center text-[13px] text-muted">
                 暂无验收项
               </div>
@@ -796,7 +826,19 @@ export function RenovationWorkspace({
               </div>
             </form>
 
-            {quotes.length === 0 ? (
+            {!hydrated ? (
+              <div className="space-y-3">
+                {[1, 2].map((n) => (
+                  <div
+                    key={n}
+                    className="space-y-2 rounded-xl border border-hairline bg-surface p-4"
+                  >
+                    <div className="h-4 w-1/2 animate-pulse rounded bg-subtle" />
+                    <div className="h-3.5 w-2/3 animate-pulse rounded bg-subtle" />
+                  </div>
+                ))}
+              </div>
+            ) : quotes.length === 0 ? (
               <div className="rounded-xl border border-hairline bg-surface p-8 text-center text-[13px] text-muted">
                 暂无比价记录
               </div>

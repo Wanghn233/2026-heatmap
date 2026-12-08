@@ -62,12 +62,14 @@ export function DiaryManager({
   stages,
   rooms,
   autoOpenNew = false,
+  loading = false,
   onChanged,
 }: {
   diaries: DiaryItem[];
   stages: StageOption[];
   rooms: RoomOption[];
   autoOpenNew?: boolean;
+  loading?: boolean;
   onChanged: () => Promise<void>;
 }) {
   const [editing, setEditing] = useState<DiaryItem | null>(null);
@@ -514,7 +516,17 @@ export function DiaryManager({
         </p>
       </div>
 
-      {diaries.length === 0 ? (
+      {loading && diaries.length === 0 ? (
+        <div className="divide-y divide-hairline rounded-xl border border-hairline bg-surface px-4">
+          {[1, 2].map((n) => (
+            <div key={n} className="space-y-2.5 py-4">
+              <div className="h-3.5 w-1/2 animate-pulse rounded bg-subtle" />
+              <div className="h-4 w-2/3 animate-pulse rounded bg-subtle" />
+              <div className="h-3.5 w-full animate-pulse rounded bg-subtle" />
+            </div>
+          ))}
+        </div>
+      ) : diaries.length === 0 ? (
         <div className="rounded-xl border border-hairline bg-surface p-8 text-center text-[13px] text-muted">
           暂无施工日记
         </div>

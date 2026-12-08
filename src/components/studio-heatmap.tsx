@@ -182,6 +182,7 @@ export function StudioHeatmap({
   const [tasks, setTasks] = useState<HeatmapTaskItem[]>(initialTasks);
   const [memos, setMemos] = useState<HeatmapMemoItem[]>(initialMemos);
   const [emojis, setEmojis] = useState<Record<string, string>>(initialEmojis);
+  const [hydrated, setHydrated] = useState(initialTasks.length > 0);
   const [expanded, setExpanded] = useState(false);
   const [selectedDate, setSelectedDate] = useState<string | null>(null);
   const [newTaskText, setNewTaskText] = useState("");
@@ -199,6 +200,7 @@ export function StudioHeatmap({
         setEmojis(cached.emojis);
       }
       if (Array.isArray(cached.memos)) setMemos(cached.memos);
+      setHydrated(true);
     }
   }, []);
 
@@ -254,6 +256,8 @@ export function StudioHeatmap({
         }
       } catch {
         // Ignore offline errors
+      } finally {
+        setHydrated(true);
       }
     };
 
@@ -586,7 +590,12 @@ export function StudioHeatmap({
             打开面板
           </button>
         </div>
-        {todayVisibleTasks.length === 0 ? (
+        {!hydrated ? (
+          <div className="mt-2 space-y-2.5 py-2">
+            <div className="h-4 w-2/3 animate-pulse rounded bg-subtle" />
+            <div className="h-4 w-1/2 animate-pulse rounded bg-subtle" />
+          </div>
+        ) : todayVisibleTasks.length === 0 ? (
           <p className="py-4 text-[13px] text-muted">今日无事</p>
         ) : (
           <ul className="mt-2 divide-y divide-hairline">

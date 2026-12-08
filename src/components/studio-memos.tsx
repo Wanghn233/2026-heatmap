@@ -74,6 +74,7 @@ export function StudioMemos({
 
   const [todayStr, setTodayStr] = useState("2026-12-07");
   const [memos, setMemos] = useState<MemoItem[]>(initialMemos);
+  const [hydrated, setHydrated] = useState(initialMemos.length > 0);
   const [query, setQuery] = useState("");
   const [activeTag, setActiveTag] = useState<string>("全部");
 
@@ -93,7 +94,10 @@ export function StudioMemos({
   useEffect(() => {
     setTodayStr(getLocalTodayYmd());
     const cached = readLocalCache<MemoItem[]>("memos");
-    if (cached && cached.length > 0) setMemos(cached);
+    if (cached) {
+      if (cached.length > 0) setMemos(cached);
+      setHydrated(true);
+    }
   }, []);
 
   useEffect(() => {
@@ -103,7 +107,10 @@ export function StudioMemos({
   }, [dbConnected, memos]);
 
   useEffect(() => {
-    if (!dbConnected) return;
+    if (!dbConnected) {
+      setHydrated(true);
+      return;
+    }
     const syncLatest = async () => {
       try {
         const res = await fetch("/api/memos", { cache: "no-store" });
@@ -125,6 +132,8 @@ export function StudioMemos({
         }
       } catch {
         // Ignore offline errors
+      } finally {
+        setHydrated(true);
       }
     };
     syncLatest();
@@ -425,7 +434,20 @@ export function StudioMemos({
         </div>
       </div>
 
-      {filtered.length === 0 ? (
+      {!hydrated ? (
+        <div className="space-y-3">
+          {[1, 2, 3].map((n) => (
+            <div
+              key={n}
+              className="space-y-2.5 rounded-xl border border-hairline bg-surface p-4"
+            >
+              <div className="h-4 w-1/3 animate-pulse rounded bg-subtle" />
+              <div className="h-3.5 w-full animate-pulse rounded bg-subtle" />
+              <div className="h-3.5 w-2/3 animate-pulse rounded bg-subtle" />
+            </div>
+          ))}
+        </div>
+      ) : filtered.length === 0 ? (
         <div className="rounded-xl border border-hairline bg-surface p-8 text-center text-[13px] text-muted">
           暂无匹配的备忘录
         </div>
