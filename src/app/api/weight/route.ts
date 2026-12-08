@@ -133,7 +133,7 @@ export async function GET(request: Request) {
   const rows = await db
     .select()
     .from(weightRecords)
-    .orderBy(desc(weightRecords.createdAt))
+    .orderBy(desc(weightRecords.measuredAt))
     .limit(limit);
 
   const records = rows.map(formatWeightResponse);

@@ -84,9 +84,15 @@ export async function PATCH(
       const keepSet = new Set(d.mediaIds);
       const removedAssets = existingAssets.filter((a) => !keepSet.has(a.id));
 
-      for (const asset of removedAssets) {
-        await db.delete(mediaAssets).where(eq(mediaAssets.id, asset.id));
-        await deleteR2Object(asset.bucketType as BucketType, asset.objectKey);
+      if (removedAssets.length > 0) {
+        await Promise.all([
+          db
+            .delete(mediaAssets)
+            .where(inArray(mediaAssets.id, removedAssets.map((a) => a.id))),
+          ...removedAssets.map((asset) =>
+            deleteR2Object(asset.bucketType as BucketType, asset.objectKey),
+          ),
+        ]);
       }
 
       if (d.mediaIds.length > 0) {
@@ -141,9 +147,15 @@ export async function DELETE(
       return NextResponse.json({ error: "日记不存在" }, { status: 404 });
     }
 
-    for (const asset of linked) {
-      await db.delete(mediaAssets).where(eq(mediaAssets.id, asset.id));
-      await deleteR2Object(asset.bucketType as BucketType, asset.objectKey);
+    if (linked.length > 0) {
+      await Promise.all([
+        db
+          .delete(mediaAssets)
+          .where(inArray(mediaAssets.id, linked.map((a) => a.id))),
+        ...linked.map((asset) =>
+          deleteR2Object(asset.bucketType as BucketType, asset.objectKey),
+        ),
+      ]);
     }
 
     return NextResponse.json({ success: true, id: diaryId });

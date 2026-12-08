@@ -16,7 +16,7 @@ const createDiarySchema = z.object({
   locationName: z.string().trim().max(120).nullable().optional(),
   locationLat: z.number().min(-90).max(90).nullable().optional(),
   locationLng: z.number().min(-180).max(180).nullable().optional(),
-  isPublic: z.boolean().default(true),
+  isPublic: z.boolean().default(false),
   mediaIds: z.array(z.number().int().positive()).optional(),
 });
 
@@ -90,9 +90,13 @@ export async function GET() {
       roomName: e.roomId ? (roomMap.get(e.roomId) ?? "全屋") : "全屋",
       tags: e.tags,
       locationName: e.locationName,
-      locationLat: e.locationLat,
-      locationLng: e.locationLng,
-      authorId: e.authorId,
+      ...(authed
+        ? {
+            locationLat: e.locationLat,
+            locationLng: e.locationLng,
+            authorId: e.authorId,
+          }
+        : {}),
       isPublic: e.isPublic,
       images: mediaByDiary.get(e.id) ?? [],
     }));

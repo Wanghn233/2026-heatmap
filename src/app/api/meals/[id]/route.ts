@@ -1,4 +1,4 @@
-import { and, eq, or } from "drizzle-orm";
+import { and, eq, inArray, or } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { getDb, isDatabaseConfigured } from "@/db";
 import { itemComments, itemReactions, meals, mediaAssets } from "@/db/schema";
@@ -39,7 +39,15 @@ export async function DELETE(
           : eq(mediaAssets.mealId, mealId),
       );
 
-    await db.delete(meals).where(eq(meals.id, mealId));
+    const deleted = await db
+      .delete(meals)
+      .where(eq(meals.id, mealId))
+      .returning({ id: meals.id });
+
+    if (deleted.length === 0) {
+      return NextResponse.json({ error: "记录不存在" }, { status: 404 });
+    }
+
     await Promise.all([
       db
         .delete(itemReactions)
@@ -59,12 +67,15 @@ export async function DELETE(
           ),
         )
         .catch(() => {}),
+      linked.length > 0
+        ? db
+            .delete(mediaAssets)
+            .where(inArray(mediaAssets.id, linked.map((a) => a.id)))
+        : Promise.resolve(),
+      ...linked.map((asset) =>
+        deleteR2Object(asset.bucketType as BucketType, asset.objectKey),
+      ),
     ]);
-
-    for (const asset of linked) {
-      await db.delete(mediaAssets).where(eq(mediaAssets.id, asset.id));
-      await deleteR2Object(asset.bucketType as BucketType, asset.objectKey);
-    }
 
     return NextResponse.json({ success: true, id: mealId });
   } catch (error) {

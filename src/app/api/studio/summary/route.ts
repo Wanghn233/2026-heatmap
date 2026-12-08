@@ -1,4 +1,4 @@
-import { and, asc, desc, eq } from "drizzle-orm";
+import { and, asc, desc, eq, sql } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { getDb, isDatabaseConfigured } from "@/db";
 import {
@@ -52,7 +52,12 @@ export async function GET() {
     ] = await Promise.all([
       db.select().from(dailyTasks).where(eq(dailyTasks.taskDate, today)),
       db.select().from(stages).orderBy(asc(stages.sortOrder), asc(stages.id)),
-      db.select().from(expenses),
+      db
+        .select({
+          totalBudget: sql<string>`coalesce(sum(${expenses.budgetAmount}), 0)`,
+          totalPaid: sql<string>`coalesce(sum(${expenses.paidAmount}), 0)`,
+        })
+        .from(expenses),
       db
         .select()
         .from(weightRecords)
@@ -74,8 +79,8 @@ export async function GET() {
     const activeStage =
       dbStages.find((s) => s.status === "in_progress") ?? dbStages[0];
 
-    const totalBudget = dbExpenses.reduce((s, e) => s + Number(e.budgetAmount), 0);
-    const totalPaid = dbExpenses.reduce((s, e) => s + Number(e.paidAmount), 0);
+    const totalBudget = Number(dbExpenses[0]?.totalBudget ?? 0);
+    const totalPaid = Number(dbExpenses[0]?.totalPaid ?? 0);
     const latestWeightKg = dbWeights[0] ? Number(dbWeights[0].weightKg) : null;
     const todayMealsCount = dbTodayMeals.length;
     const pinnedMemos = dbPinnedMemos.map((m) => ({

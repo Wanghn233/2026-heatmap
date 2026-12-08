@@ -33,7 +33,11 @@ function LoginForm() {
         return;
       }
 
-      router.push(nextPath.startsWith("/") ? nextPath : "/studio/year");
+      const safeNext =
+        nextPath.startsWith("/") && !nextPath.startsWith("//")
+          ? nextPath
+          : "/studio/year";
+      router.push(safeNext);
       router.refresh();
     } catch {
       setError("网络异常，请稍后重试");

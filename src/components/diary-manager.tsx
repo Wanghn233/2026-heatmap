@@ -85,7 +85,7 @@ export function DiaryManager({
   const [locationName, setLocationName] = useState("");
   const [locationCoords, setLocationCoords] = useState<GeoCoords | null>(null);
   const [content, setContent] = useState("");
-  const [isPublic, setIsPublic] = useState(true);
+  const [isPublic, setIsPublic] = useState(false);
   const [photoItems, setPhotoItems] = useState<PhotoDraftItem[]>([]);
 
   const [showMeta, setShowMeta] = useState(false);
@@ -159,7 +159,7 @@ export function DiaryManager({
     setRoomId(rooms[0] ? String(rooms[0].id) : "");
     setLocationName("");
     setLocationCoords(null);
-    setIsPublic(true);
+    setIsPublic(false);
     setPhotoItems([]);
     setShowMeta(false);
     setShowPhotos(false);

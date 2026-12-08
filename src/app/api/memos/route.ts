@@ -1,4 +1,4 @@
-import { desc, eq, inArray } from "drizzle-orm";
+import { and, desc, eq, inArray } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { getDb, isDatabaseConfigured } from "@/db";
@@ -39,11 +39,13 @@ export async function GET() {
           .from(memos)
           .where(eq(memos.isArchived, false))
           .orderBy(desc(memos.isPinned), desc(memos.updatedAt))
+          .limit(200)
       : await db
           .select()
           .from(memos)
-          .where(eq(memos.isPublic, true))
-          .orderBy(desc(memos.isPinned), desc(memos.updatedAt));
+          .where(and(eq(memos.isPublic, true), eq(memos.isArchived, false)))
+          .orderBy(desc(memos.isPinned), desc(memos.updatedAt))
+          .limit(200);
 
     const memoIds = rows.map((m) => m.id);
     const attached =
@@ -74,12 +76,28 @@ export async function GET() {
       : { reactionsByTarget: new Map(), commentsByTarget: new Map() };
 
     return NextResponse.json({
-      memos: rows.map((m) => ({
-        ...m,
-        images: imagesByMemo.get(m.id) ?? [],
-        reactions: reactionsByTarget.get(m.id) ?? [],
-        comments: commentsByTarget.get(m.id) ?? [],
-      })),
+      memos: rows.map((m) =>
+        authed
+          ? {
+              ...m,
+              images: imagesByMemo.get(m.id) ?? [],
+              reactions: reactionsByTarget.get(m.id) ?? [],
+              comments: commentsByTarget.get(m.id) ?? [],
+            }
+          : {
+              id: m.id,
+              title: m.title,
+              content: m.content,
+              tags: m.tags,
+              memoDate: m.memoDate,
+              locationName: m.locationName,
+              isPinned: m.isPinned,
+              isPublic: m.isPublic,
+              createdAt: m.createdAt,
+              updatedAt: m.updatedAt,
+              images: imagesByMemo.get(m.id) ?? [],
+            },
+      ),
       dbReady: true,
     });
   } catch (error) {

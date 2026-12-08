@@ -51,8 +51,9 @@ export async function GET(
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
+  const bucketType = asset.bucketType === "public" ? "public" : "private";
   const url = await createPresignedReadUrl({
-    bucketType: "private",
+    bucketType,
     objectKey: asset.objectKey,
     expiresInSeconds: 300,
   });
