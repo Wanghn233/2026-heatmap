@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { NextResponse } from "next/server";
 import { isAdminAuthenticated } from "@/lib/auth";
 import { wgs84ToGcj02 } from "@/lib/geo";
@@ -11,12 +12,37 @@ async function reverseWithTencent(
   lat: number,
   lng: number,
   key: string,
+  sk?: string,
+  referer?: string,
 ): Promise<{ recommended: string; pois: PoiCandidate[] }> {
-  const url = `https://apis.map.qq.com/ws/geocoder/v1/?location=${lat},${lng}&key=${encodeURIComponent(
-    key,
-  )}&get_poi=1&poi_options=radius=500;page_size=8`;
+  const path = "/ws/geocoder/v1";
+  const params: [string, string][] = [
+    ["get_poi", "1"],
+    ["key", key],
+    ["location", `${lat},${lng}`],
+    ["poi_options", "radius=500;page_size=8"],
+  ];
 
-  const res = await fetch(url, { cache: "no-store" });
+  // Parameters are already sorted alphabetically by key
+  const rawQuery = params.map(([k, v]) => `${k}=${v}`).join("&");
+  const encodedQuery = params
+    .map(([k, v]) => `${k}=${encodeURIComponent(v)}`)
+    .join("&");
+
+  let url = `https://apis.map.qq.com${path}?${encodedQuery}`;
+  if (sk) {
+    const sig = createHash("md5")
+      .update(`${path}?${rawQuery}${sk}`)
+      .digest("hex");
+    url += `&sig=${sig}`;
+  }
+
+  const headers: Record<string, string> = {};
+  if (referer) {
+    headers.Referer = referer;
+  }
+
+  const res = await fetch(url, { cache: "no-store", headers });
   if (!res.ok) {
     throw new Error(`Tencent geocoder HTTP ${res.status}`);
   }
@@ -94,9 +120,9 @@ export async function GET(request: Request) {
     return NextResponse.json({ error: "未登录" }, { status: 401 });
   }
 
-  const { searchParams } = new URL(request.url);
-  const rawLat = Number(searchParams.get("lat"));
-  const rawLng = Number(searchParams.get("lng"));
+  const parsedUrl = new URL(request.url);
+  const rawLat = Number(parsedUrl.searchParams.get("lat"));
+  const rawLng = Number(parsedUrl.searchParams.get("lng"));
 
   if (
     !Number.isFinite(rawLat) ||
@@ -108,6 +134,7 @@ export async function GET(request: Request) {
   }
 
   const tencentKey = process.env.TENCENT_MAP_KEY?.trim();
+  const tencentSk = process.env.TENCENT_MAP_SK?.trim();
   const amapKey = process.env.AMAP_KEY?.trim();
 
   if (!tencentKey && !amapKey) {
@@ -120,10 +147,20 @@ export async function GET(request: Request) {
   }
 
   const gcj = wgs84ToGcj02(rawLat, rawLng);
+  const referer =
+    request.headers.get("referer") ||
+    request.headers.get("origin") ||
+    `${parsedUrl.origin}/`;
 
   try {
     const result = tencentKey
-      ? await reverseWithTencent(gcj.lat, gcj.lng, tencentKey)
+      ? await reverseWithTencent(
+          gcj.lat,
+          gcj.lng,
+          tencentKey,
+          tencentSk,
+          referer,
+        )
       : await reverseWithAmap(gcj.lat, gcj.lng, amapKey!);
 
     return NextResponse.json({
