@@ -18,6 +18,8 @@ import {
   revokeLocalPhotoItems,
   type PhotoDraftItem,
 } from "@/components/multi-photo-picker";
+import { SocialBar } from "@/components/social-bar";
+import type { CommentItem, ReactionItem } from "@/lib/interactions";
 import { calculateYunmaiMetrics } from "@/lib/yunmai-metrics";
 
 export type MealRecordItem = {
@@ -32,6 +34,8 @@ export type MealRecordItem = {
   locationLng?: number | null;
   isShared: boolean;
   images: { id: number; url: string }[];
+  reactions?: ReactionItem[];
+  comments?: CommentItem[];
 };
 
 export type WeightRecordItem = {
@@ -626,6 +630,16 @@ export function HealthWorkspace({
                               </span>
                             </p>
                           )}
+                          <SocialBar
+                            targetType="meal"
+                            targetId={meal.id}
+                            initialReactions={meal.reactions}
+                            initialComments={meal.comments}
+                            currentUserId={currentUserId}
+                            user1Name={user1Name}
+                            user2Name={user2Name}
+                            dbConnected={dbConnected}
+                          />
                         </div>
                       </article>
                     ))}

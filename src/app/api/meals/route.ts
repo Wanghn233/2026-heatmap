@@ -4,6 +4,7 @@ import { z } from "zod";
 import { getDb, isDatabaseConfigured } from "@/db";
 import { meals, mediaAssets } from "@/db/schema";
 import { getSessionUser, isAdminAuthenticated } from "@/lib/auth";
+import { loadInteractionsForTargets } from "@/lib/interactions";
 
 const createMealSchema = z.object({
   mealDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
@@ -54,6 +55,11 @@ export async function GET() {
       imagesByMeal.set(a.mealId, list);
     }
 
+    const { reactionsByTarget, commentsByTarget } = await loadInteractionsForTargets(
+      "meal",
+      mealIds,
+    );
+
     const formatted = rows.map((m) => {
       const images = imagesByMeal.get(m.id) ?? [];
       if (images.length === 0 && m.mediaId) {
@@ -65,6 +71,8 @@ export async function GET() {
       return {
         ...m,
         images,
+        reactions: reactionsByTarget.get(m.id) ?? [],
+        comments: commentsByTarget.get(m.id) ?? [],
       };
     });
 
@@ -134,6 +142,8 @@ export async function POST(request: Request) {
             id,
             url: `/api/media/${id}/signed-url?raw=1`,
           })),
+          reactions: [],
+          comments: [],
         },
       },
       { status: 201 },

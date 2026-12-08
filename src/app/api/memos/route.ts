@@ -4,6 +4,7 @@ import { z } from "zod";
 import { getDb, isDatabaseConfigured } from "@/db";
 import { mediaAssets, memos } from "@/db/schema";
 import { getSessionUser, isAdminAuthenticated } from "@/lib/auth";
+import { loadInteractionsForTargets } from "@/lib/interactions";
 import { getPublicAssetUrl } from "@/lib/r2";
 
 const createMemoSchema = z.object({
@@ -68,10 +69,16 @@ export async function GET() {
       imagesByMemo.set(a.memoId, list);
     }
 
+    const { reactionsByTarget, commentsByTarget } = authed
+      ? await loadInteractionsForTargets("memo", memoIds)
+      : { reactionsByTarget: new Map(), commentsByTarget: new Map() };
+
     return NextResponse.json({
       memos: rows.map((m) => ({
         ...m,
         images: imagesByMemo.get(m.id) ?? [],
+        reactions: reactionsByTarget.get(m.id) ?? [],
+        comments: commentsByTarget.get(m.id) ?? [],
       })),
       dbReady: true,
     });
@@ -134,6 +141,8 @@ export async function POST(request: Request) {
             id,
             url: `/api/media/${id}/signed-url?raw=1`,
           })),
+          reactions: [],
+          comments: [],
         },
       },
       { status: 201 },

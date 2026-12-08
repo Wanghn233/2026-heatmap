@@ -19,6 +19,26 @@ const STATEMENTS = [
   `ALTER TABLE meals ADD COLUMN IF NOT EXISTS location_lat double precision`,
   `ALTER TABLE meals ADD COLUMN IF NOT EXISTS location_lng double precision`,
   `ALTER TABLE weight_records ADD COLUMN IF NOT EXISTS user_id text`,
+  `CREATE TABLE IF NOT EXISTS item_reactions (
+    id serial PRIMARY KEY,
+    target_type text NOT NULL,
+    target_id integer NOT NULL,
+    user_id text NOT NULL,
+    emoji text NOT NULL,
+    created_at timestamp with time zone NOT NULL DEFAULT now()
+  )`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS item_reactions_unique_idx ON item_reactions (target_type, target_id, user_id, emoji)`,
+  `CREATE INDEX IF NOT EXISTS item_reactions_target_idx ON item_reactions (target_type, target_id)`,
+  `CREATE TABLE IF NOT EXISTS item_comments (
+    id serial PRIMARY KEY,
+    target_type text NOT NULL,
+    target_id integer NOT NULL,
+    user_id text NOT NULL,
+    content text NOT NULL,
+    is_boost boolean NOT NULL DEFAULT false,
+    created_at timestamp with time zone NOT NULL DEFAULT now()
+  )`,
+  `CREATE INDEX IF NOT EXISTS item_comments_target_idx ON item_comments (target_type, target_id, created_at)`,
 ];
 
 async function main() {

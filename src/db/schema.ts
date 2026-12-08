@@ -11,6 +11,7 @@ import {
   serial,
   text,
   timestamp,
+  uniqueIndex,
 } from "drizzle-orm/pg-core";
 import { sql } from "drizzle-orm";
 
@@ -382,6 +383,57 @@ export const meals = pgTable(
   ],
 );
 
+// ---------------------------------------------------------------------------
+// 13. 备忘录 / 三餐 自定义 Emoji 点赞表
+// ---------------------------------------------------------------------------
+export const itemReactions = pgTable(
+  "item_reactions",
+  {
+    id: serial("id").primaryKey(),
+    targetType: text("target_type").notNull(), // 'memo' | 'meal'
+    targetId: integer("target_id").notNull(),
+    userId: text("user_id").notNull(), // 'user1' | 'user2'
+    emoji: text("emoji").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    uniqueIndex("item_reactions_unique_idx").on(
+      table.targetType,
+      table.targetId,
+      table.userId,
+      table.emoji,
+    ),
+    index("item_reactions_target_idx").on(table.targetType, table.targetId),
+  ],
+);
+
+// ---------------------------------------------------------------------------
+// 14. 备忘录 / 三餐 评论与 Boost 夸夸表
+// ---------------------------------------------------------------------------
+export const itemComments = pgTable(
+  "item_comments",
+  {
+    id: serial("id").primaryKey(),
+    targetType: text("target_type").notNull(), // 'memo' | 'meal'
+    targetId: integer("target_id").notNull(),
+    userId: text("user_id").notNull(), // 'user1' | 'user2'
+    content: text("content").notNull(),
+    isBoost: boolean("is_boost").notNull().default(false),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    index("item_comments_target_idx").on(
+      table.targetType,
+      table.targetId,
+      table.createdAt,
+    ),
+  ],
+);
+
 // Export inferred types
 export type Stage = typeof stages.$inferSelect;
 export type NewStage = typeof stages.$inferInsert;
@@ -396,3 +448,5 @@ export type DailyMeta = typeof dailyMeta.$inferSelect;
 export type Memo = typeof memos.$inferSelect;
 export type WeightRecord = typeof weightRecords.$inferSelect;
 export type Meal = typeof meals.$inferSelect;
+export type ItemReaction = typeof itemReactions.$inferSelect;
+export type ItemComment = typeof itemComments.$inferSelect;

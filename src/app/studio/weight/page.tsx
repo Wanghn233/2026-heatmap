@@ -8,6 +8,7 @@ import {
   type WeightRecordItem,
 } from "@/components/health-workspace";
 import { getSessionUser, getUserDisplayName } from "@/lib/auth";
+import { loadInteractionsForTargets } from "@/lib/interactions";
 import { DEMO_WEIGHTS } from "@/lib/demo-data";
 
 export const dynamic = "force-dynamic";
@@ -43,13 +44,16 @@ export default async function StudioWeightPage() {
       ]);
 
       const mealIds = dbMeals.map((m) => m.id);
-      const attached =
-        mealIds.length > 0
-          ? await db
-              .select()
-              .from(mediaAssets)
-              .where(inArray(mediaAssets.mealId, mealIds))
-          : [];
+      const [attached, { reactionsByTarget, commentsByTarget }] =
+        await Promise.all([
+          mealIds.length > 0
+            ? db
+                .select()
+                .from(mediaAssets)
+                .where(inArray(mediaAssets.mealId, mealIds))
+            : Promise.resolve([]),
+          loadInteractionsForTargets("meal", mealIds),
+        ]);
 
       const imagesByMeal = new Map<number, { id: number; url: string }[]>();
       for (const a of attached) {
@@ -83,6 +87,8 @@ export default async function StudioWeightPage() {
           locationLng: m.locationLng,
           isShared: m.isShared,
           images,
+          reactions: reactionsByTarget.get(m.id) ?? [],
+          comments: commentsByTarget.get(m.id) ?? [],
         };
       });
       initialWeights = dbWeights.map((w) => ({

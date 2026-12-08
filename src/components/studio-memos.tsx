@@ -18,6 +18,8 @@ import {
   revokeLocalPhotoItems,
   type PhotoDraftItem,
 } from "@/components/multi-photo-picker";
+import { SocialBar } from "@/components/social-bar";
+import type { CommentItem, ReactionItem } from "@/lib/interactions";
 
 export type MemoItem = {
   id: number;
@@ -32,6 +34,8 @@ export type MemoItem = {
   isPublic: boolean;
   updatedAt: string;
   images?: { id: number; url: string }[];
+  reactions?: ReactionItem[];
+  comments?: CommentItem[];
 };
 
 function getLocalTodayYmd(): string {
@@ -50,9 +54,15 @@ function addDays(ymd: string, days: number): string {
 
 export function StudioMemos({
   initialMemos,
+  currentUserId = "user1",
+  user1Name = "大宝贝",
+  user2Name = "小宝贝",
   dbConnected = true,
 }: {
   initialMemos: MemoItem[];
+  currentUserId?: "user1" | "user2";
+  user1Name?: string;
+  user2Name?: string;
   dbConnected?: boolean;
 }) {
   const [todayStr, setTodayStr] = useState("2026-12-07");
@@ -476,6 +486,17 @@ export function StudioMemos({
                   </span>
                 </button>
               </div>
+
+              <SocialBar
+                targetType="memo"
+                targetId={memo.id}
+                initialReactions={memo.reactions}
+                initialComments={memo.comments}
+                currentUserId={currentUserId}
+                user1Name={user1Name}
+                user2Name={user2Name}
+                dbConnected={dbConnected}
+              />
             </article>
           ))}
         </div>

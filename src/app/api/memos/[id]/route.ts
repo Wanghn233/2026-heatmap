@@ -1,8 +1,8 @@
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { getDb, isDatabaseConfigured } from "@/db";
-import { mediaAssets, memos } from "@/db/schema";
+import { itemComments, itemReactions, mediaAssets, memos } from "@/db/schema";
 import { isAdminAuthenticated } from "@/lib/auth";
 import { deleteR2Object, type BucketType } from "@/lib/r2";
 
@@ -109,6 +109,26 @@ export async function DELETE(
       .where(eq(mediaAssets.memoId, memoId));
 
     await db.delete(memos).where(eq(memos.id, memoId));
+    await Promise.all([
+      db
+        .delete(itemReactions)
+        .where(
+          and(
+            eq(itemReactions.targetType, "memo"),
+            eq(itemReactions.targetId, memoId),
+          ),
+        )
+        .catch(() => {}),
+      db
+        .delete(itemComments)
+        .where(
+          and(
+            eq(itemComments.targetType, "memo"),
+            eq(itemComments.targetId, memoId),
+          ),
+        )
+        .catch(() => {}),
+    ]);
 
     for (const asset of linked) {
       await db.delete(mediaAssets).where(eq(mediaAssets.id, asset.id));
