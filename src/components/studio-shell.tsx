@@ -32,7 +32,7 @@ const DESKTOP_GROUPS = [
       { href: "/studio/year", label: "年度热力图", icon: CalendarDays },
       { href: "/studio", label: "今日总览", icon: LayoutDashboard, exact: true },
       { href: "/studio/memos", label: "备忘录", icon: StickyNote },
-      { href: "/studio/weight", label: "饮食与体重", icon: Utensils },
+      { href: "/studio/weight", label: "食记与体重", icon: Utensils },
     ],
   },
   {
@@ -46,8 +46,8 @@ const DESKTOP_GROUPS = [
 const QUICK_ACTIONS = [
   {
     href: "/studio/weight?tab=meals&action=new-meal",
-    label: "拍一餐打卡",
-    desc: "拍照记录三餐，支持两人一起吃共享",
+    label: "写一条食记",
+    desc: "拍下今天吃了什么，支持两人一起吃共享",
     icon: Utensils,
   },
   {

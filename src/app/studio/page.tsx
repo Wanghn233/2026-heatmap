@@ -95,7 +95,7 @@ export default async function StudioHomePage() {
             {sessionUser ? `你好，${sessionUser.displayName}` : "今日工作台"}
           </h1>
           <p className="mt-1 text-[13px] text-muted tabular-nums">
-            {today} · 任务 {todayDone}/{todayTotal} · 三餐 {todayMealsCount} 顿
+            {today} · 任务 {todayDone}/{todayTotal} · 食记 {todayMealsCount} 顿
           </p>
         </div>
         <Link
@@ -104,7 +104,7 @@ export default async function StudioHomePage() {
         >
           <Utensils className="h-4 w-4 shrink-0 text-accent" />
           <span>
-            {latestWeightKg != null ? `${latestWeightKg.toFixed(1)} kg` : "饮食与体重"}
+            {latestWeightKg != null ? `${latestWeightKg.toFixed(1)} kg` : "食记与体重"}
           </span>
         </Link>
       </div>

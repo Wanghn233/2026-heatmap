@@ -110,7 +110,7 @@ export default async function StudioWeightPage() {
     <div className="space-y-5">
       <div className="border-b border-hairline pb-3">
         <h1 className="text-[22px] font-semibold tracking-[-0.025em] text-ink">
-          饮食与体重
+          食记与体重
         </h1>
       </div>
 

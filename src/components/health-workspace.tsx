@@ -249,7 +249,7 @@ export function HealthWorkspace({
   };
 
   const handleDeleteMeal = async (id: number) => {
-    if (!window.confirm("确定删除这条三餐记录吗？")) return;
+    if (!window.confirm("确定删除这条食记吗？")) return;
     setMeals((prev) => prev.filter((m) => m.id !== id));
     if (dbConnected) {
       await fetch(`/api/meals/${id}`, { method: "DELETE" }).catch(() => {});
@@ -354,7 +354,7 @@ export function HealthWorkspace({
                 : "text-muted hover:text-ink"
             }`}
           >
-            三餐打卡
+            食记
           </button>
           <button
             type="button"
@@ -520,7 +520,7 @@ export function HealthWorkspace({
                 }
                 className="h-9 shrink-0 whitespace-nowrap rounded-lg bg-accent px-4 text-[13px] font-medium text-white transition-opacity duration-150 disabled:opacity-40"
               >
-                {mealUploadProgress ?? (savingMeal ? "保存中..." : "保存打卡")}
+                {mealUploadProgress ?? (savingMeal ? "保存中..." : "保存食记")}
               </button>
             </div>
           </form>
@@ -550,7 +550,7 @@ export function HealthWorkspace({
 
           {mealsByDate.length === 0 ? (
             <div className="rounded-xl border border-hairline bg-surface p-8 text-center text-[13px] text-muted">
-              暂无三餐记录
+              暂无食记
             </div>
           ) : (
             <div className="space-y-5">
