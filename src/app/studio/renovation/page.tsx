@@ -162,6 +162,7 @@ export default async function StudioRenovationPage() {
         stageName: e.stageId ? (stageMap.get(e.stageId) ?? "施工记录") : "施工记录",
         roomId: e.roomId,
         roomName: e.roomId ? (roomMap.get(e.roomId) ?? "全屋") : "全屋",
+        locationName: e.locationName,
         isPublic: e.isPublic,
         images: mediaByDiary.get(e.id) ?? [],
       }));

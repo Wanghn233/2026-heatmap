@@ -16,6 +16,7 @@ const createMemoSchema = z.object({
     .nullable()
     .optional()
     .or(z.literal("")),
+  locationName: z.string().trim().max(120).nullable().optional(),
   isPinned: z.boolean().default(false),
   isPublic: z.boolean().default(false),
   mediaIds: z.array(z.number().int().positive()).optional(),
@@ -106,6 +107,7 @@ export async function POST(request: Request) {
         content: d.content,
         tags: d.tags ?? [],
         memoDate: d.memoDate && d.memoDate.trim() ? d.memoDate.trim() : null,
+        locationName: d.locationName || null,
         authorId: user.userId,
         isPinned: d.isPinned,
         isPublic: d.isPublic,

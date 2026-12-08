@@ -107,6 +107,7 @@ export default async function HomePage({
           stageName:
             publicStages.find((s) => s.id === e.stageId)?.name ?? "施工记录",
           roomName: e.roomId ? (roomMap.get(e.roomId) ?? "全屋") : "全屋",
+          locationName: e.locationName,
           images: mediaByDiary.get(e.id) ?? [],
           isPublic: e.isPublic,
         }));

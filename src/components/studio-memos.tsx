@@ -6,10 +6,12 @@ import {
   Globe,
   ImagePlus,
   Lock,
+  MapPin,
   Pin,
   Search,
   Trash2,
 } from "lucide-react";
+import { LocationPicker } from "@/components/location-picker";
 import {
   MultiPhotoPicker,
   commitPhotoDrafts,
@@ -23,6 +25,7 @@ export type MemoItem = {
   content: string;
   tags: string[];
   memoDate: string | null;
+  locationName?: string | null;
   isPinned: boolean;
   isPublic: boolean;
   updatedAt: string;
@@ -58,6 +61,8 @@ export function StudioMemos({
   const [draftTitle, setDraftTitle] = useState("");
   const [draftContent, setDraftContent] = useState("");
   const [draftDate, setDraftDate] = useState<string | null>(null);
+  const [draftLocation, setDraftLocation] = useState("");
+  const [showLocationPicker, setShowLocationPicker] = useState(false);
   const [draftPinned, setDraftPinned] = useState(false);
   const [draftPhotos, setDraftPhotos] = useState<PhotoDraftItem[]>([]);
   const [showPhotoPicker, setShowPhotoPicker] = useState(false);
@@ -123,6 +128,7 @@ export function StudioMemos({
             content,
             tags: finalTags,
             memoDate: draftDate,
+            locationName: draftLocation.trim() || null,
             isPinned: draftPinned,
             isPublic: false,
             mediaIds,
@@ -151,6 +157,7 @@ export function StudioMemos({
             content,
             tags: finalTags,
             memoDate: draftDate,
+            locationName: draftLocation.trim() || null,
             isPinned: draftPinned,
             isPublic: false,
             updatedAt: todayStr,
@@ -164,6 +171,8 @@ export function StudioMemos({
       setDraftTitle("");
       setDraftContent("");
       setDraftDate(null);
+      setDraftLocation("");
+      setShowLocationPicker(false);
       setDraftPinned(false);
       setDraftPhotos([]);
       setShowPhotoPicker(false);
@@ -232,6 +241,17 @@ export function StudioMemos({
           </div>
         )}
 
+        {(showLocationPicker || draftLocation) && (
+          <div className="mt-3">
+            <LocationPicker
+              value={draftLocation}
+              onChange={setDraftLocation}
+              disabled={saving}
+              placeholder="所在位置"
+            />
+          </div>
+        )}
+
         {error && (
           <p role="alert" className="mt-2 text-[13px] font-medium text-warn">
             {error}
@@ -284,6 +304,19 @@ export function StudioMemos({
             >
               <ImagePlus className="h-3.5 w-3.5" />
               <span>图片</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setShowLocationPicker((v) => !v)}
+              aria-label="添加位置"
+              className={`inline-flex h-8 items-center gap-1 rounded-md border px-2.5 text-[13px] transition-colors duration-150 ${
+                showLocationPicker || draftLocation
+                  ? "border-accent bg-accent-soft text-accent"
+                  : "border-hairline bg-canvas text-muted hover:text-ink"
+              }`}
+            >
+              <MapPin className="h-3.5 w-3.5" />
+              <span>位置</span>
             </button>
           </div>
 
@@ -386,6 +419,13 @@ export function StudioMemos({
                     />
                   ))}
                 </div>
+              )}
+
+              {memo.locationName && (
+                <p className="mt-2.5 inline-flex items-center gap-1 text-[13px] text-muted">
+                  <MapPin className="h-3.5 w-3.5 shrink-0 text-accent" />
+                  <span className="truncate">{memo.locationName}</span>
+                </p>
               )}
 
               <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-hairline pt-2.5 text-[13px] text-muted">

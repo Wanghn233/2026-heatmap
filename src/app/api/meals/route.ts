@@ -10,6 +10,7 @@ const createMealSchema = z.object({
   mealType: z.enum(["breakfast", "lunch", "dinner", "snack"]),
   note: z.string().trim().max(300).nullable().optional(),
   calories: z.number().int().min(0).max(9999).nullable().optional(),
+  locationName: z.string().trim().max(120).nullable().optional(),
   isShared: z.boolean().default(false),
   mediaId: z.number().int().positive().nullable().optional(),
   mediaIds: z.array(z.number().int().positive()).optional(),
@@ -108,6 +109,7 @@ export async function POST(request: Request) {
         mealType: d.mealType,
         note: d.note || null,
         calories: d.calories ?? null,
+        locationName: d.locationName || null,
         isShared: d.isShared,
         mediaId: ids[0] ?? null,
       })

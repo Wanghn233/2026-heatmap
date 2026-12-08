@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import { MapPin } from "lucide-react";
 import { BottomSheet } from "@/components/bottom-sheet";
 import type { DemoDiary } from "@/lib/demo-data";
 
@@ -76,6 +77,12 @@ export function PublicDiaryFeed({ diaries }: { diaries: DemoDiary[] }) {
               <p className="max-w-[65ch] text-[15px] text-muted">
                 {entry.content}
               </p>
+              {entry.locationName && (
+                <p className="inline-flex items-center gap-1 text-[13px] text-muted">
+                  <MapPin className="h-3.5 w-3.5 shrink-0 text-accent" />
+                  <span>{entry.locationName}</span>
+                </p>
+              )}
 
               {entry.images.length > 0 && (
                 <div className="grid grid-cols-1 gap-2.5 pt-1 sm:grid-cols-2">
@@ -108,6 +115,7 @@ export function PublicDiaryFeed({ diaries }: { diaries: DemoDiary[] }) {
             <p className="text-[13px] text-muted tabular-nums">
               {activeDiary.entryDate} · {activeDiary.stageName} ·{" "}
               {activeDiary.roomName}
+              {activeDiary.locationName ? ` · ${activeDiary.locationName}` : ""}
             </p>
             <p className="max-w-[65ch] whitespace-pre-line text-[15px] leading-relaxed text-ink">
               {activeDiary.content}

@@ -1,8 +1,9 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Globe, Lock, Pencil, Plus, Trash2 } from "lucide-react";
+import { Globe, Lock, MapPin, Pencil, Plus, Trash2 } from "lucide-react";
 import { BottomSheet } from "@/components/bottom-sheet";
+import { LocationPicker } from "@/components/location-picker";
 import {
   MultiPhotoPicker,
   commitPhotoDrafts,
@@ -20,6 +21,7 @@ export type DiaryItem = {
   stageName: string;
   roomId: number | null;
   roomName: string;
+  locationName?: string | null;
   isPublic: boolean;
   images: UploadedPhoto[];
 };
@@ -64,6 +66,7 @@ export function DiaryManager({
   const [entryDate, setEntryDate] = useState(getLocalTodayYmd);
   const [stageId, setStageId] = useState<string>("");
   const [roomId, setRoomId] = useState<string>("");
+  const [locationName, setLocationName] = useState("");
   const [content, setContent] = useState("");
   const [isPublic, setIsPublic] = useState(true);
   const [photoItems, setPhotoItems] = useState<PhotoDraftItem[]>([]);
@@ -91,6 +94,7 @@ export function DiaryManager({
         setEntryDate(draft.entryDate ?? getLocalTodayYmd());
         setStageId(draft.stageId ?? "");
         setRoomId(draft.roomId ?? "");
+        setLocationName(draft.locationName ?? "");
         setIsPublic(draft.isPublic ?? true);
         setSheetOpen(true);
         return;
@@ -104,6 +108,7 @@ export function DiaryManager({
     setEntryDate(getLocalTodayYmd());
     setStageId(stages[0] ? String(stages[0].id) : "");
     setRoomId(rooms[0] ? String(rooms[0].id) : "");
+    setLocationName("");
     setIsPublic(true);
     setSheetOpen(true);
   };
@@ -128,13 +133,14 @@ export function DiaryManager({
           entryDate,
           stageId,
           roomId,
+          locationName,
           isPublic,
         }),
       );
     } catch {
       // ignore quota error
     }
-  }, [sheetOpen, editing, title, content, entryDate, stageId, roomId, isPublic]);
+  }, [sheetOpen, editing, title, content, entryDate, stageId, roomId, locationName, isPublic]);
 
   const openEdit = (diary: DiaryItem) => {
     revokeLocalPhotoItems(photoItems);
@@ -145,6 +151,7 @@ export function DiaryManager({
     setEntryDate(diary.entryDate);
     setStageId(diary.stageId ? String(diary.stageId) : "");
     setRoomId(diary.roomId ? String(diary.roomId) : "");
+    setLocationName(diary.locationName ?? "");
     setContent(diary.content);
     setIsPublic(diary.isPublic);
     setPhotoItems(
@@ -194,6 +201,7 @@ export function DiaryManager({
         entryDate,
         stageId: stageId ? Number(stageId) : null,
         roomId: roomId ? Number(roomId) : null,
+        locationName: locationName.trim() || null,
         isPublic,
         mediaIds,
       };
@@ -308,6 +316,12 @@ export function DiaryManager({
                   <p className="mt-1 line-clamp-2 text-[15px] text-muted">
                     {diary.content}
                   </p>
+                  {diary.locationName && (
+                    <p className="mt-1.5 inline-flex items-center gap-1 text-[13px] text-muted">
+                      <MapPin className="h-3.5 w-3.5 shrink-0 text-accent" />
+                      <span className="truncate">{diary.locationName}</span>
+                    </p>
+                  )}
                 </div>
 
                 <button
@@ -407,6 +421,20 @@ export function DiaryManager({
                 </option>
               ))}
             </select>
+          </div>
+
+          <div>
+            <label className="block text-[13px] font-medium text-muted">
+              位置（选填）
+            </label>
+            <div className="mt-1.5">
+              <LocationPicker
+                value={locationName}
+                onChange={setLocationName}
+                disabled={saving}
+                placeholder="工地、建材市场或所在位置"
+              />
+            </div>
           </div>
 
           <div>

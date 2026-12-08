@@ -22,6 +22,7 @@ export type DemoDiary = {
   stageName: string;
   roomName: string;
   images: { url: string; caption: string }[];
+  locationName?: string | null;
   isPublic: boolean;
 };
 
@@ -40,6 +41,7 @@ export type DemoMemo = {
   content: string;
   tags: string[];
   memoDate: string | null;
+  locationName?: string | null;
   isPinned: boolean;
   isPublic: boolean;
   updatedAt: string;

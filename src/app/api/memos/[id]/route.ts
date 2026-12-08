@@ -16,6 +16,7 @@ const updateMemoSchema = z.object({
     .nullable()
     .optional()
     .or(z.literal("")),
+  locationName: z.string().trim().max(120).nullable().optional(),
   isPinned: z.boolean().optional(),
   isArchived: z.boolean().optional(),
   isPublic: z.boolean().optional(),
@@ -56,6 +57,7 @@ export async function PATCH(
     if (d.memoDate !== undefined) {
       updates.memoDate = d.memoDate && d.memoDate.trim() ? d.memoDate.trim() : null;
     }
+    if (d.locationName !== undefined) updates.locationName = d.locationName || null;
     if (d.isPinned !== undefined) updates.isPinned = d.isPinned;
     if (d.isArchived !== undefined) updates.isArchived = d.isArchived;
     if (d.isPublic !== undefined) updates.isPublic = d.isPublic;

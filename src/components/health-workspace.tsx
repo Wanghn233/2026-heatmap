@@ -5,11 +5,13 @@ import { useSearchParams } from "next/navigation";
 import {
   ChevronDown,
   ChevronUp,
+  MapPin,
   Plus,
   Trash2,
   Users,
 } from "lucide-react";
 import { BottomSheet } from "@/components/bottom-sheet";
+import { LocationPicker } from "@/components/location-picker";
 import {
   MultiPhotoPicker,
   commitPhotoDrafts,
@@ -25,6 +27,7 @@ export type MealRecordItem = {
   mealType: "breakfast" | "lunch" | "dinner" | "snack" | string;
   note: string | null;
   calories: number | null;
+  locationName?: string | null;
   isShared: boolean;
   images: { id: number; url: string }[];
 };
@@ -106,6 +109,7 @@ export function HealthWorkspace({
   >("lunch");
   const [mealNote, setMealNote] = useState("");
   const [mealCalories, setMealCalories] = useState("");
+  const [mealLocation, setMealLocation] = useState("");
   const [mealShared, setMealShared] = useState(false);
   const [mealPhotos, setMealPhotos] = useState<PhotoDraftItem[]>([]);
   const [mealUploadProgress, setMealUploadProgress] = useState<string | null>(
@@ -184,6 +188,7 @@ export function HealthWorkspace({
         mealType,
         note: mealNote.trim() || null,
         calories: mealCalories.trim() ? Number(mealCalories) : null,
+        locationName: mealLocation.trim() || null,
         isShared: mealShared,
         mediaIds,
       };
@@ -210,6 +215,7 @@ export function HealthWorkspace({
             mealType,
             note: payload.note,
             calories: payload.calories,
+            locationName: payload.locationName,
             isShared: mealShared,
             images: [],
           },
@@ -219,6 +225,7 @@ export function HealthWorkspace({
 
       setMealNote("");
       setMealCalories("");
+      setMealLocation("");
       setMealShared(false);
       closeMealSheet();
     } catch (err) {
@@ -465,6 +472,12 @@ export function HealthWorkspace({
                               {meal.note}
                             </p>
                           )}
+                          {meal.locationName && (
+                            <p className="mt-1.5 inline-flex items-center gap-1 text-[13px] text-muted">
+                              <MapPin className="h-3.5 w-3.5 shrink-0 text-accent" />
+                              <span className="truncate">{meal.locationName}</span>
+                            </p>
+                          )}
                         </div>
                       </article>
                     ))}
@@ -682,6 +695,20 @@ export function HealthWorkspace({
               placeholder="例如：520"
               className="mt-1.5 h-11 w-full rounded-lg border border-hairline bg-canvas px-3 text-[16px] text-ink outline-none focus:border-accent"
             />
+          </div>
+
+          <div>
+            <label className="block text-[13px] font-medium text-muted">
+              位置（选填）
+            </label>
+            <div className="mt-1.5">
+              <LocationPicker
+                value={mealLocation}
+                onChange={setMealLocation}
+                disabled={savingMeal}
+                placeholder="餐厅或用餐地点"
+              />
+            </div>
           </div>
 
           <label className="flex cursor-pointer items-center justify-between rounded-lg border border-hairline bg-canvas px-3.5 py-3">

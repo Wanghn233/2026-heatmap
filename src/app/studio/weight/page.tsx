@@ -78,6 +78,7 @@ export default async function StudioWeightPage() {
           mealType: m.mealType,
           note: m.note,
           calories: m.calories,
+          locationName: m.locationName,
           isShared: m.isShared,
           images,
         };
