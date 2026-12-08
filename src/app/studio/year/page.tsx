@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import { StudioHeatmap } from "@/components/studio-heatmap";
 
 export default function StudioYearPage() {
@@ -9,7 +10,13 @@ export default function StudioYearPage() {
         </h1>
       </div>
 
-      <StudioHeatmap />
+      <Suspense
+        fallback={
+          <div className="h-64 animate-pulse rounded-xl border border-hairline bg-surface" />
+        }
+      >
+        <StudioHeatmap />
+      </Suspense>
     </div>
   );
 }

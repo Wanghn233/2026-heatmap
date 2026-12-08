@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
 import { Solar } from "lunar-javascript";
 import {
   Check,
@@ -178,6 +179,10 @@ export function StudioHeatmap({
   initialEmojis?: Record<string, string>;
   dbConnected?: boolean;
 }) {
+  const router = useRouter();
+  const searchParams = useSearchParams();
+  const action = searchParams.get("action");
+
   const [todayStr, setTodayStr] = useState<string>("2026-12-07");
   const [tasks, setTasks] = useState<HeatmapTaskItem[]>(initialTasks);
   const [memos, setMemos] = useState<HeatmapMemoItem[]>(initialMemos);
@@ -186,6 +191,17 @@ export function StudioHeatmap({
   const [expanded, setExpanded] = useState(false);
   const [selectedDate, setSelectedDate] = useState<string | null>(null);
   const [newTaskText, setNewTaskText] = useState("");
+  const taskInputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    if (action === "today") {
+      const today = getLocalTodayYmd();
+      setTodayStr(today);
+      setSelectedDate(today);
+      router.replace("/studio/year", { scroll: false });
+      window.setTimeout(() => taskInputRef.current?.focus(), 260);
+    }
+  }, [action, router]);
 
   useEffect(() => {
     setTodayStr(getLocalTodayYmd());
@@ -710,6 +726,7 @@ export function StudioHeatmap({
               className="flex items-center gap-2"
             >
               <input
+                ref={taskInputRef}
                 type="text"
                 value={newTaskText}
                 onChange={(e) => setNewTaskText(e.target.value)}
