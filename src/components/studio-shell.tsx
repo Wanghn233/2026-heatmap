@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
@@ -86,6 +86,48 @@ export function StudioShell({
   const pathname = usePathname();
   const router = useRouter();
   const [quickOpen, setQuickOpen] = useState(false);
+  const [fabVisible, setFabVisible] = useState(true);
+  const lastScrollYRef = useRef(0);
+
+  useEffect(() => {
+    setFabVisible(true);
+    lastScrollYRef.current = window.scrollY;
+  }, [pathname]);
+
+  useEffect(() => {
+    const handleScroll = () => {
+      const currentY = Math.max(window.scrollY, 0);
+      const maxScroll = Math.max(
+        document.documentElement.scrollHeight - window.innerHeight,
+        0,
+      );
+
+      if (currentY <= 32) {
+        setFabVisible(true);
+        lastScrollYRef.current = currentY;
+        return;
+      }
+
+      // Ignore iOS elastic overscroll bounce at the very bottom
+      if (maxScroll > 0 && currentY >= maxScroll - 8) {
+        lastScrollYRef.current = currentY;
+        return;
+      }
+
+      const delta = currentY - lastScrollYRef.current;
+      if (Math.abs(delta) < 10) return;
+
+      if (delta > 0 && currentY > 48) {
+        setFabVisible(false);
+      } else if (delta < 0) {
+        setFabVisible(true);
+      }
+      lastScrollYRef.current = currentY;
+    };
+
+    window.addEventListener("scroll", handleScroll, { passive: true });
+    return () => window.removeEventListener("scroll", handleScroll);
+  }, []);
 
   const isActive = (href: string, exact?: boolean) =>
     exact ? pathname === href : pathname.startsWith(href);
@@ -195,12 +237,18 @@ export function StudioShell({
         </main>
       </div>
 
-      {/* Floating single-thumb quick capture button (Mobile & Desktop) */}
+      {/* Floating single-thumb quick capture button (hides on scroll down) */}
       <button
         type="button"
         onClick={() => setQuickOpen(true)}
         aria-label="快捷记录"
-        className="fixed right-4 bottom-[calc(72px+env(safe-area-inset-bottom,0px))] z-40 flex h-13 w-13 items-center justify-center rounded-full bg-accent text-white shadow-lg transition-transform duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-95 md:right-7 md:bottom-7"
+        aria-hidden={!fabVisible}
+        tabIndex={fabVisible ? 0 : -1}
+        className={`fixed right-4 bottom-[calc(72px+env(safe-area-inset-bottom,0px))] z-40 flex h-13 w-13 items-center justify-center rounded-full bg-accent text-white shadow-lg transition-[transform,opacity] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-95 md:right-7 md:bottom-7 ${
+          fabVisible
+            ? "translate-y-0 scale-100 opacity-100"
+            : "pointer-events-none translate-y-16 scale-75 opacity-0"
+        }`}
       >
         <Plus className="h-6 w-6" />
       </button>
