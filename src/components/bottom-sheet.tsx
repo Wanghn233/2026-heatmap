@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import { X } from "lucide-react";
 
 type BottomSheetProps = {
@@ -12,8 +13,9 @@ type BottomSheetProps = {
 };
 
 /**
- * Mobile-first Bottom Sheet with smooth slide/fade enter & exit transitions.
- * Supports `size="fullscreen"` for full-viewport mobile editors.
+ * Mobile-first Bottom Sheet rendered via Portal into document.body so its
+ * z-50 stacking context always sits above the floating FAB (z-40) and tab bar (z-30),
+ * even when ancestor containers apply CSS transform animations.
  */
 export function BottomSheet({
   open,
@@ -53,11 +55,11 @@ export function BottomSheet({
     };
   }, [mounted, onClose]);
 
-  if (!mounted) return null;
+  if (!mounted || typeof document === "undefined") return null;
 
   const isFullscreen = size === "fullscreen";
 
-  return (
+  return createPortal(
     <div
       className="fixed inset-0 z-50 flex items-end justify-center md:items-stretch md:justify-end"
       role="dialog"
@@ -111,6 +113,7 @@ export function BottomSheet({
           {children}
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
