@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { MessageCircle, Rocket, Send, SmilePlus, X } from "lucide-react";
+import { Rocket, Send, SmilePlus, X } from "lucide-react";
 import type {
   CommentItem,
   InteractionTargetType,
@@ -30,13 +30,12 @@ export function SocialBar({
   dbConnected?: boolean;
 }) {
   const [reactions, setReactions] = useState<ReactionItem[]>(initialReactions);
-  const [comments, setComments] = useState<CommentItem[]>(initialComments);
+  const [boosts, setBoosts] = useState<CommentItem[]>(initialComments);
   const [pickerOpen, setPickerOpen] = useState(false);
   const [customEmoji, setCustomEmoji] = useState("");
-  const [commentOpen, setCommentOpen] = useState(false);
-  const [commentText, setCommentText] = useState("");
-  const [isBoost, setIsBoost] = useState(false);
-  const [submittingComment, setSubmittingComment] = useState(false);
+  const [boostOpen, setBoostOpen] = useState(false);
+  const [boostText, setBoostText] = useState("");
+  const [submittingBoost, setSubmittingBoost] = useState(false);
 
   const userName = (uid: string) => (uid === "user2" ? user2Name : user1Name);
 
@@ -69,7 +68,6 @@ export function SocialBar({
       (r) => r.userId === currentUserId && r.emoji === emoji,
     );
 
-    // Optimistic update
     if (existing) {
       setReactions((prev) => prev.filter((r) => r.id !== existing.id));
     } else {
@@ -111,12 +109,12 @@ export function SocialBar({
     }
   };
 
-  const handleAddComment = async (e: React.FormEvent) => {
+  const handleAddBoost = async (e: React.FormEvent) => {
     e.preventDefault();
-    const content = commentText.trim();
+    const content = boostText.trim();
     if (!content) return;
 
-    setSubmittingComment(true);
+    setSubmittingBoost(true);
     try {
       if (dbConnected) {
         const res = await fetch("/api/interactions", {
@@ -127,34 +125,34 @@ export function SocialBar({
             targetType,
             targetId,
             content,
-            isBoost,
+            isBoost: true,
           }),
         });
         const data = await res.json().catch(() => ({}));
         if (res.ok && data.comment) {
-          setComments((prev) => [...prev, data.comment]);
+          setBoosts((prev) => [...prev, data.comment]);
         }
       } else {
-        setComments((prev) => [
+        setBoosts((prev) => [
           ...prev,
           {
             id: Date.now(),
             userId: currentUserId,
             content,
-            isBoost,
+            isBoost: true,
             createdAt: new Date().toISOString(),
           },
         ]);
       }
-      setCommentText("");
-      setIsBoost(false);
+      setBoostText("");
+      setBoostOpen(false);
     } finally {
-      setSubmittingComment(false);
+      setSubmittingBoost(false);
     }
   };
 
-  const handleDeleteComment = async (commentId: number) => {
-    setComments((prev) => prev.filter((c) => c.id !== commentId));
+  const handleDeleteBoost = async (commentId: number) => {
+    setBoosts((prev) => prev.filter((c) => c.id !== commentId));
     if (dbConnected) {
       await fetch(`/api/interactions?commentId=${commentId}`, {
         method: "DELETE",
@@ -164,7 +162,7 @@ export function SocialBar({
 
   return (
     <div className="mt-3 space-y-2.5 border-t border-hairline pt-2.5">
-      {/* Reactions + Action triggers */}
+      {/* Reactions + Boost trigger */}
       <div className="flex flex-wrap items-center gap-1.5">
         {groupedReactions.map((g) => (
           <button
@@ -201,38 +199,16 @@ export function SocialBar({
 
         <button
           type="button"
-          onClick={() => {
-            setIsBoost(true);
-            setCommentOpen(true);
-          }}
-          aria-label="Boost 夸夸"
+          onClick={() => setBoostOpen((v) => !v)}
+          aria-label="Boost"
           className={`inline-flex h-7 items-center gap-1 rounded-full border px-2 text-[12px] transition-colors duration-150 ${
-            commentOpen && isBoost
+            boostOpen
               ? "border-accent bg-accent-soft text-accent"
               : "border-hairline bg-canvas text-muted hover:text-ink"
           }`}
         >
           <Rocket className="h-3.5 w-3.5" />
-          <span>Boost</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => {
-            setIsBoost(false);
-            setCommentOpen((v) => !v);
-          }}
-          aria-label="评论"
-          className={`inline-flex h-7 items-center gap-1 rounded-full border px-2 text-[12px] transition-colors duration-150 ${
-            commentOpen && !isBoost
-              ? "border-accent bg-accent-soft text-accent"
-              : "border-hairline bg-canvas text-muted hover:text-ink"
-          }`}
-        >
-          <MessageCircle className="h-3.5 w-3.5" />
-          <span>
-            评论{comments.length > 0 ? ` ${comments.length}` : ""}
-          </span>
+          <span>Boost{boosts.length > 0 ? ` ${boosts.length}` : ""}</span>
         </button>
       </div>
 
@@ -277,25 +253,15 @@ export function SocialBar({
         </div>
       )}
 
-      {/* Existing Comments & Boosts */}
-      {comments.length > 0 && (
+      {/* Existing Boosts */}
+      {boosts.length > 0 && (
         <div className="space-y-1.5">
-          {comments.map((c) => (
+          {boosts.map((c) => (
             <div
               key={c.id}
-              className={`flex items-start justify-between gap-2 rounded-lg px-2.5 py-1.5 text-[13px] ${
-                c.isBoost
-                  ? "border border-accent/25 bg-accent-soft/60"
-                  : "bg-canvas"
-              }`}
+              className="flex items-start justify-between gap-2 rounded-lg border border-accent/20 bg-accent-soft/50 px-2.5 py-1.5 text-[13px]"
             >
               <div className="min-w-0 flex-1 leading-relaxed">
-                {c.isBoost && (
-                  <span className="mr-1.5 inline-flex items-center gap-0.5 rounded bg-accent px-1.5 py-0.5 text-[11px] font-semibold text-white">
-                    <Rocket className="h-2.5 w-2.5" />
-                    <span>Boost</span>
-                  </span>
-                )}
                 <span className="font-medium text-ink">
                   {userName(c.userId)}：
                 </span>
@@ -303,8 +269,8 @@ export function SocialBar({
               </div>
               <button
                 type="button"
-                onClick={() => handleDeleteComment(c.id)}
-                aria-label="删除评论"
+                onClick={() => handleDeleteBoost(c.id)}
+                aria-label="删除 Boost"
                 className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded text-muted hover:text-warn"
               >
                 <X className="h-3 w-3" />
@@ -314,33 +280,20 @@ export function SocialBar({
         </div>
       )}
 
-      {/* Inline Comment / Boost Composer */}
-      {commentOpen && (
-        <form onSubmit={handleAddComment} className="flex items-center gap-1.5">
-          <button
-            type="button"
-            onClick={() => setIsBoost((v) => !v)}
-            aria-label="切换 Boost 模式"
-            className={`inline-flex h-9 shrink-0 items-center gap-1 whitespace-nowrap rounded-lg border px-2.5 text-[12px] font-medium transition-colors duration-150 ${
-              isBoost
-                ? "border-accent bg-accent text-white"
-                : "border-hairline bg-canvas text-muted hover:text-ink"
-            }`}
-          >
-            <Rocket className="h-3.5 w-3.5" />
-            <span>Boost</span>
-          </button>
+      {/* Inline Boost Composer */}
+      {boostOpen && (
+        <form onSubmit={handleAddBoost} className="flex items-center gap-1.5">
           <input
             type="text"
-            value={commentText}
-            onChange={(e) => setCommentText(e.target.value)}
-            placeholder={isBoost ? "发一条 Boost 夸夸..." : "写一句评论..."}
+            value={boostText}
+            onChange={(e) => setBoostText(e.target.value)}
+            placeholder="发一条 Boost..."
             className="h-9 min-w-0 flex-1 rounded-lg border border-hairline bg-canvas px-3 text-[15px] text-ink outline-none focus:border-accent"
           />
           <button
             type="submit"
-            disabled={submittingComment || !commentText.trim()}
-            aria-label="发送"
+            disabled={submittingBoost || !boostText.trim()}
+            aria-label="发送 Boost"
             className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-accent text-white disabled:opacity-40"
           >
             <Send className="h-4 w-4" />
