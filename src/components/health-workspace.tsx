@@ -3,17 +3,19 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import {
-  Camera,
   ChevronDown,
   ChevronUp,
-  Loader2,
   Plus,
   Trash2,
   Users,
-  X,
 } from "lucide-react";
 import { BottomSheet } from "@/components/bottom-sheet";
-import { uploadImageFile } from "@/lib/upload-client";
+import {
+  MultiPhotoPicker,
+  commitPhotoDrafts,
+  revokeLocalPhotoItems,
+  type PhotoDraftItem,
+} from "@/components/multi-photo-picker";
 import { calculateYunmaiMetrics } from "@/lib/yunmai-metrics";
 
 export type MealRecordItem = {
@@ -24,7 +26,7 @@ export type MealRecordItem = {
   note: string | null;
   calories: number | null;
   isShared: boolean;
-  photoUrl: string | null;
+  images: { id: number; url: string }[];
 };
 
 export type WeightRecordItem = {
@@ -91,21 +93,26 @@ export function HealthWorkspace({
   const [tab, setTab] = useState<"meals" | "weight">(initialTab);
   const [meals, setMeals] = useState<MealRecordItem[]>(initialMeals);
   const [weights, setWeights] = useState<WeightRecordItem[]>(initialWeights);
-  const [mealFilterUser, setMealFilterUser] = useState<"all" | "user1" | "user2">("all");
+  const [mealFilterUser, setMealFilterUser] = useState<
+    "all" | "user1" | "user2"
+  >("all");
   const [expandedWeightId, setExpandedWeightId] = useState<number | null>(null);
 
   // Add Meal Bottom Sheet
   const [mealSheetOpen, setMealSheetOpen] = useState(false);
   const [mealDate, setMealDate] = useState(getLocalTodayYmd);
-  const [mealType, setMealType] = useState<"breakfast" | "lunch" | "dinner" | "snack">("lunch");
+  const [mealType, setMealType] = useState<
+    "breakfast" | "lunch" | "dinner" | "snack"
+  >("lunch");
   const [mealNote, setMealNote] = useState("");
   const [mealCalories, setMealCalories] = useState("");
   const [mealShared, setMealShared] = useState(false);
-  const [mealPhoto, setMealPhoto] = useState<{ id: number; url: string } | null>(null);
-  const [uploadingPhoto, setUploadingPhoto] = useState(false);
+  const [mealPhotos, setMealPhotos] = useState<PhotoDraftItem[]>([]);
+  const [mealUploadProgress, setMealUploadProgress] = useState<string | null>(
+    null,
+  );
   const [savingMeal, setSavingMeal] = useState(false);
   const [mealError, setMealError] = useState<string | null>(null);
-  const fileRef = useRef<HTMLInputElement | null>(null);
   const autoOpenedRef = useRef(false);
 
   // Add Weight Bottom Sheet
@@ -130,9 +137,7 @@ export function HealthWorkspace({
 
   const filteredMeals = useMemo(() => {
     if (mealFilterUser === "all") return meals;
-    return meals.filter(
-      (m) => m.isShared || m.userId === mealFilterUser,
-    );
+    return meals.filter((m) => m.isShared || m.userId === mealFilterUser);
   }, [meals, mealFilterUser]);
 
   const mealsByDate = useMemo(() => {
@@ -145,32 +150,17 @@ export function HealthWorkspace({
     return Array.from(map.entries());
   }, [filteredMeals]);
 
-  const handleMealPhotoChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    e.target.value = "";
+  const closeMealSheet = () => {
+    revokeLocalPhotoItems(mealPhotos);
+    setMealPhotos([]);
+    setMealUploadProgress(null);
     setMealError(null);
-    setUploadingPhoto(true);
-    try {
-      const uploaded = await uploadImageFile(file, {
-        preset: "meal",
-        category: "meal_photo",
-        isPublic: false,
-      });
-      setMealPhoto({
-        id: uploaded.id,
-        url: `/api/media/${uploaded.id}/signed-url?raw=1`,
-      });
-    } catch (err) {
-      setMealError(err instanceof Error ? err.message : "上传失败");
-    } finally {
-      setUploadingPhoto(false);
-    }
+    setMealSheetOpen(false);
   };
 
   const handleSaveMeal = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!mealNote.trim() && !mealPhoto) {
+    if (!mealNote.trim() && mealPhotos.length === 0) {
       setMealError("请拍一张照片或写一句备注");
       return;
     }
@@ -178,13 +168,24 @@ export function HealthWorkspace({
     setSavingMeal(true);
     setMealError(null);
     try {
+      const { mediaIds } = await commitPhotoDrafts(
+        mealPhotos,
+        {
+          preset: "meal",
+          category: "meal_photo",
+          isPublic: false,
+        },
+        (done, total) => setMealUploadProgress(`上传照片 ${done}/${total}...`),
+      );
+      setMealUploadProgress(null);
+
       const payload = {
         mealDate,
         mealType,
         note: mealNote.trim() || null,
         calories: mealCalories.trim() ? Number(mealCalories) : null,
         isShared: mealShared,
-        mediaId: mealPhoto?.id ?? null,
+        mediaIds,
       };
 
       if (dbConnected) {
@@ -210,7 +211,7 @@ export function HealthWorkspace({
             note: payload.note,
             calories: payload.calories,
             isShared: mealShared,
-            photoUrl: mealPhoto?.url ?? null,
+            images: [],
           },
           ...prev,
         ]);
@@ -219,10 +220,10 @@ export function HealthWorkspace({
       setMealNote("");
       setMealCalories("");
       setMealShared(false);
-      setMealPhoto(null);
-      setMealSheetOpen(false);
-    } catch {
-      setMealError("网络异常，请稍后重试");
+      closeMealSheet();
+    } catch (err) {
+      setMealUploadProgress(null);
+      setMealError(err instanceof Error ? err.message : "网络异常，请稍后重试");
     } finally {
       setSavingMeal(false);
     }
@@ -324,7 +325,6 @@ export function HealthWorkspace({
 
   return (
     <div className="space-y-5">
-      {/* Top segmented switcher */}
       <div className="flex items-center justify-between gap-2">
         <div className="inline-flex rounded-lg border border-hairline bg-surface p-0.5">
           <button
@@ -358,7 +358,7 @@ export function HealthWorkspace({
               ? setMealSheetOpen(true)
               : setWeightSheetOpen(true)
           }
-          className="inline-flex h-10 items-center gap-1.5 rounded-lg bg-accent px-3.5 text-[13px] font-medium text-white"
+          className="inline-flex h-10 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg bg-accent px-3.5 text-[13px] font-medium text-white"
         >
           <Plus className="h-4 w-4" />
           <span>{tab === "meals" ? "拍一餐" : "记体重"}</span>
@@ -408,12 +408,30 @@ export function HealthWorkspace({
                         key={meal.id}
                         className="overflow-hidden rounded-xl border border-hairline bg-surface"
                       >
-                        {meal.photoUrl && (
+                        {meal.images.length === 1 && (
                           <img
-                            src={meal.photoUrl}
+                            src={meal.images[0].url}
                             alt={meal.note || MEAL_TYPE_LABELS[meal.mealType]}
                             className="aspect-[4/3] w-full border-b border-hairline bg-subtle object-cover"
                           />
+                        )}
+                        {meal.images.length > 1 && (
+                          <div
+                            className={`grid gap-0.5 border-b border-hairline bg-hairline ${
+                              meal.images.length === 2
+                                ? "grid-cols-2"
+                                : "grid-cols-3"
+                            }`}
+                          >
+                            {meal.images.map((img) => (
+                              <img
+                                key={img.id}
+                                src={img.url}
+                                alt=""
+                                className="aspect-square w-full bg-subtle object-cover"
+                              />
+                            ))}
+                          </div>
                         )}
                         <div className="p-3.5">
                           <div className="flex items-center justify-between gap-2">
@@ -582,10 +600,10 @@ export function HealthWorkspace({
         </div>
       )}
 
-      {/* Add Meal Bottom Sheet */}
+      {/* Add Meal Bottom Sheet with Multi-Photo Picker */}
       <BottomSheet
         open={mealSheetOpen}
-        onClose={() => setMealSheetOpen(false)}
+        onClose={closeMealSheet}
         title="记录一餐"
       >
         <form onSubmit={handleSaveMeal} className="space-y-4">
@@ -627,53 +645,15 @@ export function HealthWorkspace({
             </div>
           </div>
 
-          {/* Meal photo capture (auto 300KB WebP private upload) */}
           <div className="space-y-2">
             <span className="block text-[13px] font-medium text-muted">
               照片
             </span>
-            {mealPhoto ? (
-              <div className="relative overflow-hidden rounded-xl border border-hairline bg-subtle">
-                <img
-                  src={mealPhoto.url}
-                  alt="已上传照片"
-                  className="aspect-[4/3] w-full object-cover"
-                />
-                <button
-                  type="button"
-                  onClick={() => setMealPhoto(null)}
-                  aria-label="移除照片"
-                  className="absolute top-2 right-2 flex h-8 w-8 items-center justify-center rounded-full bg-black/60 text-white"
-                >
-                  <X className="h-4 w-4" />
-                </button>
-              </div>
-            ) : (
-              <button
-                type="button"
-                disabled={uploadingPhoto}
-                onClick={() => fileRef.current?.click()}
-                className="flex h-28 w-full flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-hairline bg-canvas text-[13px] text-muted transition-colors duration-150 hover:border-accent hover:text-ink"
-              >
-                {uploadingPhoto ? (
-                  <>
-                    <Loader2 className="h-5 w-5 animate-spin text-accent" />
-                    <span>压缩上传中...</span>
-                  </>
-                ) : (
-                  <>
-                    <Camera className="h-5 w-5 text-accent" />
-                    <span>拍照或从相册选择</span>
-                  </>
-                )}
-              </button>
-            )}
-            <input
-              ref={fileRef}
-              type="file"
-              accept="image/*"
-              onChange={handleMealPhotoChange}
-              className="hidden"
+            <MultiPhotoPicker
+              items={mealPhotos}
+              onChange={setMealPhotos}
+              maxCount={6}
+              disabled={savingMeal}
             />
           </div>
 
@@ -725,10 +705,10 @@ export function HealthWorkspace({
 
           <button
             type="submit"
-            disabled={savingMeal || uploadingPhoto}
+            disabled={savingMeal}
             className="flex h-11 w-full items-center justify-center rounded-lg bg-accent text-[15px] font-medium text-white disabled:opacity-50"
           >
-            {savingMeal ? "保存中..." : "保存打卡"}
+            {mealUploadProgress ?? (savingMeal ? "保存中..." : "保存打卡")}
           </button>
         </form>
       </BottomSheet>

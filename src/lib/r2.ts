@@ -1,4 +1,5 @@
 import {
+  DeleteObjectCommand,
   GetObjectCommand,
   PutObjectCommand,
   S3Client,
@@ -143,4 +144,22 @@ export async function createPresignedReadUrl(params: {
   return getSignedUrl(client, command, {
     expiresIn: params.expiresInSeconds ?? 60 * 5,
   });
+}
+
+export async function deleteR2Object(
+  bucketType: BucketType,
+  objectKey: string,
+): Promise<void> {
+  if (!isR2Configured()) return;
+  try {
+    const client = getR2Client();
+    await client.send(
+      new DeleteObjectCommand({
+        Bucket: getBucketName(bucketType),
+        Key: objectKey,
+      }),
+    );
+  } catch (err) {
+    console.warn("Failed to delete R2 object:", objectKey, err);
+  }
 }

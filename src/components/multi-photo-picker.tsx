@@ -1,0 +1,200 @@
+"use client";
+
+import { useEffect, useRef } from "react";
+import { Plus, X } from "lucide-react";
+import { uploadImageFile } from "@/lib/upload-client";
+import type { UploadImagePreset } from "@/lib/image-compress";
+
+export type PhotoDraftItem =
+  | {
+      kind: "existing";
+      id: number;
+      url: string;
+    }
+  | {
+      kind: "local";
+      localId: string;
+      file: File;
+      previewUrl: string;
+    };
+
+export function createLocalPhotoItems(files: File[]): PhotoDraftItem[] {
+  return files.map((file) => ({
+    kind: "local",
+    localId: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+    file,
+    previewUrl: URL.createObjectURL(file),
+  }));
+}
+
+export function revokeLocalPhotoItems(items: PhotoDraftItem[]) {
+  for (const item of items) {
+    if (item.kind === "local") {
+      URL.revokeObjectURL(item.previewUrl);
+    }
+  }
+}
+
+/**
+ * Uploads all locally-selected photos on submit (with WebP compression)
+ * and returns the ordered list of persisted media IDs.
+ */
+export async function commitPhotoDrafts(
+  items: PhotoDraftItem[],
+  options: {
+    preset: UploadImagePreset;
+    category: "site_photo" | "hidden_work" | "memo_image" | "meal_photo";
+    isPublic: boolean;
+    stageId?: number | null;
+    roomId?: number | null;
+  },
+  onProgress?: (done: number, total: number) => void,
+): Promise<{
+  mediaIds: number[];
+  uploadedByLocalId: Map<string, { id: number; url: string }>;
+}> {
+  const localItems = items.filter((item) => item.kind === "local");
+  const total = localItems.length;
+  let completed = 0;
+
+  if (total > 0) {
+    onProgress?.(0, total);
+  }
+
+  const uploadedByLocalId = new Map<string, { id: number; url: string }>();
+
+  await Promise.all(
+    localItems.map(async (item) => {
+      const uploaded = await uploadImageFile(item.file, options);
+      uploadedByLocalId.set(item.localId, {
+        id: uploaded.id,
+        url: options.isPublic
+          ? uploaded.url
+          : `/api/media/${uploaded.id}/signed-url?raw=1`,
+      });
+      completed += 1;
+      onProgress?.(completed, total);
+    }),
+  );
+
+  const mediaIds: number[] = [];
+  for (const item of items) {
+    if (item.kind === "existing") {
+      mediaIds.push(item.id);
+    } else {
+      const uploaded = uploadedByLocalId.get(item.localId);
+      if (uploaded) mediaIds.push(uploaded.id);
+    }
+  }
+
+  return { mediaIds, uploadedByLocalId };
+}
+
+export function MultiPhotoPicker({
+  items,
+  onChange,
+  maxCount = 9,
+  disabled = false,
+  compact = false,
+}: {
+  items: PhotoDraftItem[];
+  onChange: (next: PhotoDraftItem[]) => void;
+  maxCount?: number;
+  disabled?: boolean;
+  compact?: boolean;
+}) {
+  const inputRef = useRef<HTMLInputElement | null>(null);
+
+  // Clean up object URLs only if component unmounts with remaining local items
+  const latestItemsRef = useRef(items);
+  latestItemsRef.current = items;
+  useEffect(() => {
+    return () => {
+      revokeLocalPhotoItems(latestItemsRef.current);
+    };
+  }, []);
+
+  const handleSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const fileList = e.target.files;
+    if (!fileList || fileList.length === 0) return;
+    const remaining = Math.max(0, maxCount - items.length);
+    if (remaining === 0) return;
+
+    const picked = Array.from(fileList).slice(0, remaining);
+    e.target.value = "";
+    onChange([...items, ...createLocalPhotoItems(picked)]);
+  };
+
+  const handleRemove = (index: number) => {
+    const target = items[index];
+    if (target?.kind === "local") {
+      URL.revokeObjectURL(target.previewUrl);
+    }
+    onChange(items.filter((_, i) => i !== index));
+  };
+
+  const canAddMore = items.length < maxCount;
+
+  return (
+    <div>
+      <div
+        className={`grid gap-2 ${
+          compact ? "grid-cols-4 sm:grid-cols-5" : "grid-cols-3"
+        }`}
+      >
+        {items.map((item, idx) => {
+          const key = item.kind === "existing" ? `ex-${item.id}` : item.localId;
+          const src = item.kind === "existing" ? item.url : item.previewUrl;
+          return (
+            <div
+              key={key}
+              className="relative aspect-square overflow-hidden rounded-lg border border-hairline bg-subtle"
+            >
+              <img
+                src={src}
+                alt=""
+                className="h-full w-full object-cover"
+              />
+              {!disabled && (
+                <button
+                  type="button"
+                  onClick={() => handleRemove(idx)}
+                  aria-label="移除照片"
+                  className="absolute top-1 right-1 flex h-6 w-6 items-center justify-center rounded-full bg-black/60 text-white transition-opacity duration-150 hover:bg-black/80"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              )}
+            </div>
+          );
+        })}
+
+        {canAddMore && (
+          <button
+            type="button"
+            disabled={disabled}
+            onClick={() => inputRef.current?.click()}
+            aria-label="添加照片"
+            className="flex aspect-square flex-col items-center justify-center gap-1 rounded-lg border border-dashed border-hairline bg-canvas text-muted transition-colors duration-150 hover:border-accent hover:text-ink disabled:opacity-40"
+          >
+            <Plus className="h-5 w-5" />
+            {!compact && (
+              <span className="text-[12px] tabular-nums">
+                {items.length}/{maxCount}
+              </span>
+            )}
+          </button>
+        )}
+      </div>
+
+      <input
+        ref={inputRef}
+        type="file"
+        accept="image/*"
+        multiple
+        onChange={handleSelect}
+        className="hidden"
+      />
+    </div>
+  );
+}

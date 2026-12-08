@@ -1,7 +1,21 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { Calendar, Globe, Lock, Pin, Search, Trash2 } from "lucide-react";
+import {
+  Calendar,
+  Globe,
+  ImagePlus,
+  Lock,
+  Pin,
+  Search,
+  Trash2,
+} from "lucide-react";
+import {
+  MultiPhotoPicker,
+  commitPhotoDrafts,
+  revokeLocalPhotoItems,
+  type PhotoDraftItem,
+} from "@/components/multi-photo-picker";
 
 export type MemoItem = {
   id: number;
@@ -12,6 +26,7 @@ export type MemoItem = {
   isPinned: boolean;
   isPublic: boolean;
   updatedAt: string;
+  images?: { id: number; url: string }[];
 };
 
 function getLocalTodayYmd(): string {
@@ -44,7 +59,11 @@ export function StudioMemos({
   const [draftContent, setDraftContent] = useState("");
   const [draftDate, setDraftDate] = useState<string | null>(null);
   const [draftPinned, setDraftPinned] = useState(false);
+  const [draftPhotos, setDraftPhotos] = useState<PhotoDraftItem[]>([]);
+  const [showPhotoPicker, setShowPhotoPicker] = useState(false);
+  const [uploadProgress, setUploadProgress] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     setTodayStr(getLocalTodayYmd());
@@ -82,7 +101,19 @@ export function StudioMemos({
     const finalTags = extractedTags.length > 0 ? extractedTags : ["随手记"];
 
     setSaving(true);
+    setError(null);
     try {
+      const { mediaIds } = await commitPhotoDrafts(
+        draftPhotos,
+        {
+          preset: "diary",
+          category: "memo_image",
+          isPublic: false,
+        },
+        (done, total) => setUploadProgress(`上传照片 ${done}/${total}...`),
+      );
+      setUploadProgress(null);
+
       if (dbConnected) {
         const res = await fetch("/api/memos", {
           method: "POST",
@@ -94,10 +125,16 @@ export function StudioMemos({
             memoDate: draftDate,
             isPinned: draftPinned,
             isPublic: false,
+            mediaIds,
           }),
         });
         const data = await res.json().catch(() => ({}));
-        if (res.ok && data.memo) {
+        if (!res.ok) {
+          setError(data.error || "保存失败");
+          setSaving(false);
+          return;
+        }
+        if (data.memo) {
           setMemos((prev) => [
             {
               ...data.memo,
@@ -117,15 +154,22 @@ export function StudioMemos({
             isPinned: draftPinned,
             isPublic: false,
             updatedAt: todayStr,
+            images: [],
           },
           ...prev,
         ]);
       }
 
+      revokeLocalPhotoItems(draftPhotos);
       setDraftTitle("");
       setDraftContent("");
       setDraftDate(null);
       setDraftPinned(false);
+      setDraftPhotos([]);
+      setShowPhotoPicker(false);
+    } catch (err) {
+      setUploadProgress(null);
+      setError(err instanceof Error ? err.message : "网络异常，请稍后重试");
     } finally {
       setSaving(false);
     }
@@ -176,6 +220,24 @@ export function StudioMemos({
           className="mt-2 w-full resize-none bg-transparent text-[16px] text-ink outline-none placeholder:text-muted/70"
         />
 
+        {(showPhotoPicker || draftPhotos.length > 0) && (
+          <div className="mt-3">
+            <MultiPhotoPicker
+              items={draftPhotos}
+              onChange={setDraftPhotos}
+              maxCount={9}
+              disabled={saving}
+              compact
+            />
+          </div>
+        )}
+
+        {error && (
+          <p role="alert" className="mt-2 text-[13px] font-medium text-warn">
+            {error}
+          </p>
+        )}
+
         <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-hairline pt-3">
           <div className="flex flex-wrap items-center gap-1.5">
             {[
@@ -210,14 +272,27 @@ export function StudioMemos({
               <Pin className="h-3.5 w-3.5" />
               <span>置顶</span>
             </button>
+            <button
+              type="button"
+              onClick={() => setShowPhotoPicker((v) => !v)}
+              aria-label="添加照片"
+              className={`inline-flex h-8 items-center gap-1 rounded-md border px-2.5 text-[13px] transition-colors duration-150 ${
+                showPhotoPicker || draftPhotos.length > 0
+                  ? "border-accent bg-accent-soft text-accent"
+                  : "border-hairline bg-canvas text-muted hover:text-ink"
+              }`}
+            >
+              <ImagePlus className="h-3.5 w-3.5" />
+              <span>图片</span>
+            </button>
           </div>
 
           <button
             type="submit"
             disabled={saving || !draftContent.trim()}
-            className="h-9 rounded-lg bg-accent px-4 text-[13px] font-medium text-white transition-opacity duration-150 disabled:opacity-40"
+            className="h-9 shrink-0 whitespace-nowrap rounded-lg bg-accent px-4 text-[13px] font-medium text-white transition-opacity duration-150 disabled:opacity-40"
           >
-            {saving ? "保存中..." : "保存备忘"}
+            {uploadProgress ?? (saving ? "保存中..." : "保存备忘")}
           </button>
         </div>
       </form>
@@ -299,6 +374,19 @@ export function StudioMemos({
                   </button>
                 </div>
               </div>
+
+              {memo.images && memo.images.length > 0 && (
+                <div className="mt-3 grid grid-cols-3 gap-2 sm:grid-cols-4">
+                  {memo.images.map((img) => (
+                    <img
+                      key={img.id}
+                      src={img.url}
+                      alt=""
+                      className="aspect-square w-full rounded-lg border border-hairline bg-subtle object-cover"
+                    />
+                  ))}
+                </div>
+              )}
 
               <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-hairline pt-2.5 text-[13px] text-muted">
                 <div className="flex flex-wrap items-center gap-3">

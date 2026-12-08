@@ -1,9 +1,10 @@
-import { desc, eq } from "drizzle-orm";
+import { desc, eq, inArray } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { getDb, isDatabaseConfigured } from "@/db";
-import { memos } from "@/db/schema";
+import { mediaAssets, memos } from "@/db/schema";
 import { getSessionUser, isAdminAuthenticated } from "@/lib/auth";
+import { getPublicAssetUrl } from "@/lib/r2";
 
 const createMemoSchema = z.object({
   title: z.string().trim().max(120).nullable().optional(),
@@ -17,6 +18,7 @@ const createMemoSchema = z.object({
     .or(z.literal("")),
   isPinned: z.boolean().default(false),
   isPublic: z.boolean().default(false),
+  mediaIds: z.array(z.number().int().positive()).optional(),
 });
 
 export async function GET() {
@@ -39,7 +41,37 @@ export async function GET() {
           .where(eq(memos.isPublic, true))
           .orderBy(desc(memos.isPinned), desc(memos.updatedAt));
 
-    return NextResponse.json({ memos: rows, dbReady: true });
+    const memoIds = rows.map((m) => m.id);
+    const attached =
+      memoIds.length > 0
+        ? await db
+            .select()
+            .from(mediaAssets)
+            .where(inArray(mediaAssets.memoId, memoIds))
+        : [];
+
+    const imagesByMemo = new Map<number, { id: number; url: string }[]>();
+    for (const a of attached) {
+      if (!a.memoId) continue;
+      if (!authed && !a.isPublic) continue;
+      const list = imagesByMemo.get(a.memoId) ?? [];
+      list.push({
+        id: a.id,
+        url:
+          a.bucketType === "public"
+            ? getPublicAssetUrl(a.objectKey)
+            : `/api/media/${a.id}/signed-url?raw=1`,
+      });
+      imagesByMemo.set(a.memoId, list);
+    }
+
+    return NextResponse.json({
+      memos: rows.map((m) => ({
+        ...m,
+        images: imagesByMemo.get(m.id) ?? [],
+      })),
+      dbReady: true,
+    });
   } catch (error) {
     console.error("Memos GET error:", error);
     return NextResponse.json({ error: "读取备忘录失败" }, { status: 500 });
@@ -80,7 +112,26 @@ export async function POST(request: Request) {
       })
       .returning();
 
-    return NextResponse.json({ memo: created }, { status: 201 });
+    const ids = d.mediaIds ?? [];
+    if (ids.length > 0) {
+      await db
+        .update(mediaAssets)
+        .set({ memoId: created.id })
+        .where(inArray(mediaAssets.id, ids));
+    }
+
+    return NextResponse.json(
+      {
+        memo: {
+          ...created,
+          images: ids.map((id) => ({
+            id,
+            url: `/api/media/${id}/signed-url?raw=1`,
+          })),
+        },
+      },
+      { status: 201 },
+    );
   } catch (error) {
     console.error("Memos POST error:", error);
     return NextResponse.json({ error: "保存备忘录失败" }, { status: 500 });

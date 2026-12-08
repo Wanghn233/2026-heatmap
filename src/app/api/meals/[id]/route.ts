@@ -1,8 +1,9 @@
-import { eq } from "drizzle-orm";
+import { eq, or } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { getDb, isDatabaseConfigured } from "@/db";
-import { meals } from "@/db/schema";
+import { meals, mediaAssets } from "@/db/schema";
 import { isAdminAuthenticated } from "@/lib/auth";
+import { deleteR2Object, type BucketType } from "@/lib/r2";
 
 export async function DELETE(
   _request: Request,
@@ -23,7 +24,28 @@ export async function DELETE(
 
   try {
     const db = getDb();
+    const [meal] = await db
+      .select()
+      .from(meals)
+      .where(eq(meals.id, mealId))
+      .limit(1);
+
+    const linked = await db
+      .select()
+      .from(mediaAssets)
+      .where(
+        meal?.mediaId
+          ? or(eq(mediaAssets.mealId, mealId), eq(mediaAssets.id, meal.mediaId))
+          : eq(mediaAssets.mealId, mealId),
+      );
+
     await db.delete(meals).where(eq(meals.id, mealId));
+
+    for (const asset of linked) {
+      await db.delete(mediaAssets).where(eq(mediaAssets.id, asset.id));
+      await deleteR2Object(asset.bucketType as BucketType, asset.objectKey);
+    }
+
     return NextResponse.json({ success: true, id: mealId });
   } catch (error) {
     console.error("Meals DELETE error:", error);

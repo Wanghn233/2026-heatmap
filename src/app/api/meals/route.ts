@@ -1,8 +1,8 @@
-import { desc } from "drizzle-orm";
+import { desc, inArray } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { getDb, isDatabaseConfigured } from "@/db";
-import { meals } from "@/db/schema";
+import { meals, mediaAssets } from "@/db/schema";
 import { getSessionUser, isAdminAuthenticated } from "@/lib/auth";
 
 const createMealSchema = z.object({
@@ -12,6 +12,7 @@ const createMealSchema = z.object({
   calories: z.number().int().min(0).max(9999).nullable().optional(),
   isShared: z.boolean().default(false),
   mediaId: z.number().int().positive().nullable().optional(),
+  mediaIds: z.array(z.number().int().positive()).optional(),
 });
 
 export async function GET() {
@@ -30,10 +31,39 @@ export async function GET() {
       .orderBy(desc(meals.mealDate), desc(meals.createdAt))
       .limit(120);
 
-    const formatted = rows.map((m) => ({
-      ...m,
-      photoUrl: m.mediaId ? `/api/media/${m.mediaId}/signed-url?raw=1` : null,
-    }));
+    const mealIds = rows.map((m) => m.id);
+    const attached =
+      mealIds.length > 0
+        ? await db
+            .select()
+            .from(mediaAssets)
+            .where(inArray(mediaAssets.mealId, mealIds))
+        : [];
+
+    const imagesByMeal = new Map<number, { id: number; url: string }[]>();
+    for (const a of attached) {
+      if (!a.mealId) continue;
+      const list = imagesByMeal.get(a.mealId) ?? [];
+      list.push({
+        id: a.id,
+        url: `/api/media/${a.id}/signed-url?raw=1`,
+      });
+      imagesByMeal.set(a.mealId, list);
+    }
+
+    const formatted = rows.map((m) => {
+      const images = imagesByMeal.get(m.id) ?? [];
+      if (images.length === 0 && m.mediaId) {
+        images.push({
+          id: m.mediaId,
+          url: `/api/media/${m.mediaId}/signed-url?raw=1`,
+        });
+      }
+      return {
+        ...m,
+        images,
+      };
+    });
 
     return NextResponse.json({ meals: formatted, dbReady: true });
   } catch (error) {
@@ -62,6 +92,13 @@ export async function POST(request: Request) {
     }
 
     const d = parsed.data;
+    const ids =
+      d.mediaIds && d.mediaIds.length > 0
+        ? d.mediaIds
+        : d.mediaId
+          ? [d.mediaId]
+          : [];
+
     const db = getDb();
     const [created] = await db
       .insert(meals)
@@ -72,17 +109,25 @@ export async function POST(request: Request) {
         note: d.note || null,
         calories: d.calories ?? null,
         isShared: d.isShared,
-        mediaId: d.mediaId ?? null,
+        mediaId: ids[0] ?? null,
       })
       .returning();
+
+    if (ids.length > 0) {
+      await db
+        .update(mediaAssets)
+        .set({ mealId: created.id })
+        .where(inArray(mediaAssets.id, ids));
+    }
 
     return NextResponse.json(
       {
         meal: {
           ...created,
-          photoUrl: created.mediaId
-            ? `/api/media/${created.mediaId}/signed-url?raw=1`
-            : null,
+          images: ids.map((id) => ({
+            id,
+            url: `/api/media/${id}/signed-url?raw=1`,
+          })),
         },
       },
       { status: 201 },

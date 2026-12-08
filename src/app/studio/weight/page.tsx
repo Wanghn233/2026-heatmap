@@ -1,7 +1,7 @@
 import { Suspense } from "react";
-import { desc } from "drizzle-orm";
+import { desc, inArray } from "drizzle-orm";
 import { getDb, isDatabaseConfigured } from "@/db";
-import { meals, weightRecords } from "@/db/schema";
+import { meals, mediaAssets, weightRecords } from "@/db/schema";
 import {
   HealthWorkspace,
   type MealRecordItem,
@@ -42,17 +42,46 @@ export default async function StudioWeightPage() {
           .limit(100),
       ]);
 
+      const mealIds = dbMeals.map((m) => m.id);
+      const attached =
+        mealIds.length > 0
+          ? await db
+              .select()
+              .from(mediaAssets)
+              .where(inArray(mediaAssets.mealId, mealIds))
+          : [];
+
+      const imagesByMeal = new Map<number, { id: number; url: string }[]>();
+      for (const a of attached) {
+        if (!a.mealId) continue;
+        const list = imagesByMeal.get(a.mealId) ?? [];
+        list.push({
+          id: a.id,
+          url: `/api/media/${a.id}/signed-url?raw=1`,
+        });
+        imagesByMeal.set(a.mealId, list);
+      }
+
       dbConnected = true;
-      initialMeals = dbMeals.map((m) => ({
-        id: m.id,
-        userId: m.userId,
-        mealDate: m.mealDate,
-        mealType: m.mealType,
-        note: m.note,
-        calories: m.calories,
-        isShared: m.isShared,
-        photoUrl: m.mediaId ? `/api/media/${m.mediaId}/signed-url?raw=1` : null,
-      }));
+      initialMeals = dbMeals.map((m) => {
+        const images = imagesByMeal.get(m.id) ?? [];
+        if (images.length === 0 && m.mediaId) {
+          images.push({
+            id: m.mediaId,
+            url: `/api/media/${m.mediaId}/signed-url?raw=1`,
+          });
+        }
+        return {
+          id: m.id,
+          userId: m.userId,
+          mealDate: m.mealDate,
+          mealType: m.mealType,
+          note: m.note,
+          calories: m.calories,
+          isShared: m.isShared,
+          images,
+        };
+      });
       initialWeights = dbWeights.map((w) => ({
         id: w.id,
         userId: w.userId,

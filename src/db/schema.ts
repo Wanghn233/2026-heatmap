@@ -197,6 +197,7 @@ export const mediaAssets = pgTable(
     memoId: integer("memo_id").references(() => memos.id, {
       onDelete: "set null",
     }),
+    mealId: integer("meal_id"), // 关联三餐打卡（一对多多图）
     quoteId: integer("quote_id").references(() => vendorQuotes.id, {
       onDelete: "set null",
     }),
@@ -207,6 +208,8 @@ export const mediaAssets = pgTable(
   },
   (table) => [
     index("media_assets_diary_idx").on(table.diaryId),
+    index("media_assets_memo_idx").on(table.memoId),
+    index("media_assets_meal_idx").on(table.mealId),
     index("media_assets_category_public_idx").on(
       table.category,
       table.isPublic,

@@ -1,18 +1,15 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import {
-  Globe,
-  ImagePlus,
-  Loader2,
-  Lock,
-  Pencil,
-  Plus,
-  Trash2,
-  X,
-} from "lucide-react";
+import { Globe, Lock, Pencil, Plus, Trash2 } from "lucide-react";
 import { BottomSheet } from "@/components/bottom-sheet";
-import { uploadImageFile, type UploadedPhoto } from "@/lib/upload-client";
+import {
+  MultiPhotoPicker,
+  commitPhotoDrafts,
+  revokeLocalPhotoItems,
+  type PhotoDraftItem,
+} from "@/components/multi-photo-picker";
+import type { UploadedPhoto } from "@/lib/upload-client";
 
 export type DiaryItem = {
   id: number;
@@ -69,20 +66,22 @@ export function DiaryManager({
   const [roomId, setRoomId] = useState<string>("");
   const [content, setContent] = useState("");
   const [isPublic, setIsPublic] = useState(true);
-  const [photos, setPhotos] = useState<UploadedPhoto[]>([]);
+  const [photoItems, setPhotoItems] = useState<PhotoDraftItem[]>([]);
 
-  const [uploadingCount, setUploadingCount] = useState(0);
+  const [uploadProgress, setUploadProgress] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const fileInputRef = useRef<HTMLInputElement | null>(null);
   const autoOpenedRef = useRef(false);
 
   const openCreate = () => {
     setEditing(null);
     setError(null);
-    // 尝试恢复本地未提交草稿（工地弱网防丢字）
+    setUploadProgress(null);
+    revokeLocalPhotoItems(photoItems);
+    setPhotoItems([]);
+
     try {
       const raw = localStorage.getItem(DRAFT_STORAGE_KEY);
       if (raw) {
@@ -93,7 +92,6 @@ export function DiaryManager({
         setStageId(draft.stageId ?? "");
         setRoomId(draft.roomId ?? "");
         setIsPublic(draft.isPublic ?? true);
-        setPhotos(Array.isArray(draft.photos) ? draft.photos : []);
         setSheetOpen(true);
         return;
       }
@@ -107,7 +105,6 @@ export function DiaryManager({
     setStageId(stages[0] ? String(stages[0].id) : "");
     setRoomId(rooms[0] ? String(rooms[0].id) : "");
     setIsPublic(true);
-    setPhotos([]);
     setSheetOpen(true);
   };
 
@@ -119,10 +116,9 @@ export function DiaryManager({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [autoOpenNew]);
 
-  // 新建日记时自动暂存草稿到本地
   useEffect(() => {
     if (!sheetOpen || editing) return;
-    if (!title && !content && photos.length === 0) return;
+    if (!title && !content) return;
     try {
       localStorage.setItem(
         DRAFT_STORAGE_KEY,
@@ -133,52 +129,38 @@ export function DiaryManager({
           stageId,
           roomId,
           isPublic,
-          photos,
         }),
       );
     } catch {
       // ignore quota error
     }
-  }, [sheetOpen, editing, title, content, entryDate, stageId, roomId, isPublic, photos]);
+  }, [sheetOpen, editing, title, content, entryDate, stageId, roomId, isPublic]);
 
   const openEdit = (diary: DiaryItem) => {
+    revokeLocalPhotoItems(photoItems);
     setEditing(diary);
     setError(null);
+    setUploadProgress(null);
     setTitle(diary.title);
     setEntryDate(diary.entryDate);
     setStageId(diary.stageId ? String(diary.stageId) : "");
     setRoomId(diary.roomId ? String(diary.roomId) : "");
     setContent(diary.content);
     setIsPublic(diary.isPublic);
-    setPhotos(diary.images);
+    setPhotoItems(
+      diary.images.map((img) => ({
+        kind: "existing" as const,
+        id: img.id,
+        url: img.url,
+      })),
+    );
     setSheetOpen(true);
   };
 
-  const handleFilesSelected = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const fileList = e.target.files;
-    if (!fileList || fileList.length === 0) return;
-    const files = Array.from(fileList);
-    e.target.value = "";
-
-    setError(null);
-    setUploadingCount((c) => c + files.length);
-
-    for (const file of files) {
-      try {
-        const uploaded = await uploadImageFile(file, {
-          preset: "diary",
-          category: "site_photo",
-          isPublic,
-          stageId: stageId ? Number(stageId) : null,
-          roomId: roomId ? Number(roomId) : null,
-        });
-        setPhotos((prev) => [...prev, uploaded]);
-      } catch (err) {
-        setError(err instanceof Error ? err.message : "图片上传失败");
-      } finally {
-        setUploadingCount((c) => Math.max(0, c - 1));
-      }
-    }
+  const closeSheet = () => {
+    revokeLocalPhotoItems(photoItems);
+    setPhotoItems([]);
+    setSheetOpen(false);
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -192,6 +174,20 @@ export function DiaryManager({
     setError(null);
 
     try {
+      const { mediaIds } = await commitPhotoDrafts(
+        photoItems,
+        {
+          preset: "diary",
+          category: "site_photo",
+          isPublic,
+          stageId: stageId ? Number(stageId) : null,
+          roomId: roomId ? Number(roomId) : null,
+        },
+        (done, total) => setUploadProgress(`上传照片 ${done}/${total}...`),
+      );
+
+      setUploadProgress(null);
+
       const payload = {
         title: title.trim(),
         content: content.trim(),
@@ -199,7 +195,7 @@ export function DiaryManager({
         stageId: stageId ? Number(stageId) : null,
         roomId: roomId ? Number(roomId) : null,
         isPublic,
-        mediaIds: photos.map((p) => p.id),
+        mediaIds,
       };
 
       const url = editing ? `/api/diaries/${editing.id}` : "/api/diaries";
@@ -222,9 +218,14 @@ export function DiaryManager({
       }
 
       await onChanged();
-      setSheetOpen(false);
-    } catch {
-      setError("网络异常，草稿已自动保存在本地，恢复网络后重试即可");
+      closeSheet();
+    } catch (err) {
+      setUploadProgress(null);
+      setError(
+        err instanceof Error
+          ? err.message
+          : "网络异常，草稿已保存在本地，恢复网络后重试即可",
+      );
     } finally {
       setSaving(false);
     }
@@ -247,7 +248,7 @@ export function DiaryManager({
         return;
       }
       await onChanged();
-      setSheetOpen(false);
+      closeSheet();
     } catch {
       setError("网络异常，删除失败");
     } finally {
@@ -264,7 +265,7 @@ export function DiaryManager({
         <button
           type="button"
           onClick={openCreate}
-          className="inline-flex h-10 items-center gap-1.5 rounded-lg bg-accent px-3.5 text-[13px] font-medium text-white transition-opacity duration-150 hover:opacity-90"
+          className="inline-flex h-10 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg bg-accent px-3.5 text-[13px] font-medium text-white transition-opacity duration-150 hover:opacity-90"
         >
           <Plus className="h-4 w-4" />
           <span>写日记</span>
@@ -336,10 +337,9 @@ export function DiaryManager({
         </div>
       )}
 
-      {/* Create / Edit Diary Bottom Sheet */}
       <BottomSheet
         open={sheetOpen}
-        onClose={() => setSheetOpen(false)}
+        onClose={closeSheet}
         title={editing ? "编辑施工日记" : "写施工日记"}
         size="fullscreen"
       >
@@ -423,71 +423,18 @@ export function DiaryManager({
             />
           </div>
 
-          {/* Photo uploader */}
-          <div className="space-y-2.5">
-            <div className="flex items-center justify-between">
-              <span className="text-[13px] font-medium text-muted">
-                现场照片
-              </span>
-              <button
-                type="button"
-                onClick={() => fileInputRef.current?.click()}
-                disabled={uploadingCount > 0}
-                className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-hairline bg-surface px-3 text-[13px] font-medium text-ink hover:border-accent disabled:opacity-50"
-              >
-                {uploadingCount > 0 ? (
-                  <>
-                    <Loader2 className="h-4 w-4 animate-spin text-accent" />
-                    <span>上传中（{uploadingCount}）</span>
-                  </>
-                ) : (
-                  <>
-                    <ImagePlus className="h-4 w-4 text-accent" />
-                    <span>添加照片</span>
-                  </>
-                )}
-              </button>
-              <input
-                ref={fileInputRef}
-                type="file"
-                accept="image/*"
-                multiple
-                onChange={handleFilesSelected}
-                className="hidden"
-              />
-            </div>
-
-            {photos.length > 0 && (
-              <div className="grid grid-cols-3 gap-2">
-                {photos.map((photo) => (
-                  <div
-                    key={photo.id}
-                    className="relative overflow-hidden rounded-lg border border-hairline bg-subtle"
-                  >
-                    <img
-                      src={photo.url}
-                      alt=""
-                      className="aspect-square w-full object-cover"
-                    />
-                    <button
-                      type="button"
-                      aria-label="移除照片"
-                      onClick={() =>
-                        setPhotos((prev) =>
-                          prev.filter((item) => item.id !== photo.id),
-                        )
-                      }
-                      className="absolute top-1 right-1 flex h-6 w-6 items-center justify-center rounded-full bg-black/60 text-white"
-                    >
-                      <X className="h-3.5 w-3.5" />
-                    </button>
-                  </div>
-                ))}
-              </div>
-            )}
+          <div className="space-y-2">
+            <span className="block text-[13px] font-medium text-muted">
+              现场照片
+            </span>
+            <MultiPhotoPicker
+              items={photoItems}
+              onChange={setPhotoItems}
+              maxCount={9}
+              disabled={saving}
+            />
           </div>
 
-          {/* Public visibility toggle */}
           <label className="flex cursor-pointer items-center justify-between rounded-lg border border-hairline bg-canvas px-3.5 py-3">
             <div>
               <span className="block text-[15px] font-medium text-ink">
@@ -525,10 +472,11 @@ export function DiaryManager({
             )}
             <button
               type="submit"
-              disabled={saving || uploadingCount > 0}
+              disabled={saving}
               className="flex h-11 flex-1 items-center justify-center rounded-lg bg-accent text-[15px] font-medium text-white transition-opacity duration-150 hover:opacity-90 disabled:opacity-50"
             >
-              {saving ? "保存中..." : editing ? "保存修改" : "发布日记"}
+              {uploadProgress ??
+                (saving ? "保存中..." : editing ? "保存修改" : "发布日记")}
             </button>
           </div>
         </form>

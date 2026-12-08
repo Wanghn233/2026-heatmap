@@ -2,8 +2,9 @@ import { eq } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { getDb, isDatabaseConfigured } from "@/db";
-import { memos } from "@/db/schema";
+import { mediaAssets, memos } from "@/db/schema";
 import { isAdminAuthenticated } from "@/lib/auth";
+import { deleteR2Object, type BucketType } from "@/lib/r2";
 
 const updateMemoSchema = z.object({
   title: z.string().trim().max(120).nullable().optional(),
@@ -96,7 +97,18 @@ export async function DELETE(
 
   try {
     const db = getDb();
+    const linked = await db
+      .select()
+      .from(mediaAssets)
+      .where(eq(mediaAssets.memoId, memoId));
+
     await db.delete(memos).where(eq(memos.id, memoId));
+
+    for (const asset of linked) {
+      await db.delete(mediaAssets).where(eq(mediaAssets.id, asset.id));
+      await deleteR2Object(asset.bucketType as BucketType, asset.objectKey);
+    }
+
     return NextResponse.json({ success: true, id: memoId });
   } catch (error) {
     console.error("Memos DELETE error:", error);

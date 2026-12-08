@@ -1,7 +1,8 @@
-import { desc, eq } from "drizzle-orm";
+import { desc, eq, inArray } from "drizzle-orm";
 import { getDb, isDatabaseConfigured } from "@/db";
-import { memos } from "@/db/schema";
+import { mediaAssets, memos } from "@/db/schema";
 import { StudioMemos, type MemoItem } from "@/components/studio-memos";
+import { getPublicAssetUrl } from "@/lib/r2";
 import { DEMO_MEMOS } from "@/lib/demo-data";
 
 export const dynamic = "force-dynamic";
@@ -19,6 +20,29 @@ export default async function StudioMemosPage() {
         .where(eq(memos.isArchived, false))
         .orderBy(desc(memos.isPinned), desc(memos.updatedAt));
 
+      const memoIds = rows.map((m) => m.id);
+      const attached =
+        memoIds.length > 0
+          ? await db
+              .select()
+              .from(mediaAssets)
+              .where(inArray(mediaAssets.memoId, memoIds))
+          : [];
+
+      const imagesByMemo = new Map<number, { id: number; url: string }[]>();
+      for (const a of attached) {
+        if (!a.memoId) continue;
+        const list = imagesByMemo.get(a.memoId) ?? [];
+        list.push({
+          id: a.id,
+          url:
+            a.bucketType === "public"
+              ? getPublicAssetUrl(a.objectKey)
+              : `/api/media/${a.id}/signed-url?raw=1`,
+        });
+        imagesByMemo.set(a.memoId, list);
+      }
+
       dbConnected = true;
       initialMemos = rows.map((m) => ({
         id: m.id,
@@ -29,6 +53,7 @@ export default async function StudioMemosPage() {
         isPinned: m.isPinned,
         isPublic: m.isPublic,
         updatedAt: m.updatedAt.toISOString().slice(0, 10),
+        images: imagesByMemo.get(m.id) ?? [],
       }));
     } catch {
       // Fallback to demo data

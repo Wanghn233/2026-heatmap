@@ -4,6 +4,7 @@ import { z } from "zod";
 import { getDb, isDatabaseConfigured } from "@/db";
 import { diaryEntries, mediaAssets } from "@/db/schema";
 import { isAdminAuthenticated } from "@/lib/auth";
+import { deleteR2Object, type BucketType } from "@/lib/r2";
 
 const updateDiarySchema = z.object({
   title: z.string().trim().min(1, "请输入日记标题").max(120).optional(),
@@ -69,11 +70,18 @@ export async function PATCH(
     }
 
     if (d.mediaIds !== undefined) {
-      // Unlink previously attached media, then re-link current list
-      await db
-        .update(mediaAssets)
-        .set({ diaryId: null })
+      const existingAssets = await db
+        .select()
+        .from(mediaAssets)
         .where(eq(mediaAssets.diaryId, diaryId));
+
+      const keepSet = new Set(d.mediaIds);
+      const removedAssets = existingAssets.filter((a) => !keepSet.has(a.id));
+
+      for (const asset of removedAssets) {
+        await db.delete(mediaAssets).where(eq(mediaAssets.id, asset.id));
+        await deleteR2Object(asset.bucketType as BucketType, asset.objectKey);
+      }
 
       if (d.mediaIds.length > 0) {
         await db
@@ -113,6 +121,11 @@ export async function DELETE(
 
   try {
     const db = getDb();
+    const linked = await db
+      .select()
+      .from(mediaAssets)
+      .where(eq(mediaAssets.diaryId, diaryId));
+
     const deleted = await db
       .delete(diaryEntries)
       .where(eq(diaryEntries.id, diaryId))
@@ -120,6 +133,11 @@ export async function DELETE(
 
     if (deleted.length === 0) {
       return NextResponse.json({ error: "日记不存在" }, { status: 404 });
+    }
+
+    for (const asset of linked) {
+      await db.delete(mediaAssets).where(eq(mediaAssets.id, asset.id));
+      await deleteR2Object(asset.bucketType as BucketType, asset.objectKey);
     }
 
     return NextResponse.json({ success: true, id: diaryId });
