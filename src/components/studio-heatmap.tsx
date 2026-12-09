@@ -12,6 +12,7 @@ import {
   X,
 } from "lucide-react";
 import { BottomSheet } from "@/components/bottom-sheet";
+import { CN_HOLIDAYS, CN_MAKEUP_WORKDAYS } from "@/lib/holidays";
 import { readLocalCache, writeLocalCache } from "@/lib/local-cache";
 
 export type HeatmapTaskItem = {
@@ -33,50 +34,6 @@ export type HeatmapMemoItem = {
 
 const WEEKDAY_MAP = ["周日", "周一", "周二", "周三", "周四", "周五", "周六"];
 
-const HOLIDAYS_2026: Record<string, string> = {
-  "2026-01-01": "元旦",
-  "2026-01-02": "元旦",
-  "2026-01-03": "元旦",
-  "2026-02-15": "春节",
-  "2026-02-16": "春节",
-  "2026-02-17": "春节",
-  "2026-02-18": "春节",
-  "2026-02-19": "春节",
-  "2026-02-20": "春节",
-  "2026-02-21": "春节",
-  "2026-02-22": "春节",
-  "2026-02-23": "春节",
-  "2026-04-04": "清明节",
-  "2026-04-05": "清明节",
-  "2026-04-06": "清明节",
-  "2026-05-01": "劳动节",
-  "2026-05-02": "劳动节",
-  "2026-05-03": "劳动节",
-  "2026-05-04": "劳动节",
-  "2026-05-05": "劳动节",
-  "2026-06-19": "端午节",
-  "2026-06-20": "端午节",
-  "2026-06-21": "端午节",
-  "2026-09-25": "中秋节",
-  "2026-09-26": "中秋节",
-  "2026-09-27": "中秋节",
-  "2026-10-01": "国庆节",
-  "2026-10-02": "国庆节",
-  "2026-10-03": "国庆节",
-  "2026-10-04": "国庆节",
-  "2026-10-05": "国庆节",
-  "2026-10-06": "国庆节",
-  "2026-10-07": "国庆节",
-};
-
-const MAKEUP_WORKDAYS_2026 = new Set([
-  "2026-01-04",
-  "2026-02-14",
-  "2026-02-28",
-  "2026-05-09",
-  "2026-09-20",
-  "2026-10-10",
-]);
 
 const QUICK_EMOJIS = [
   "🏠",
@@ -122,13 +79,13 @@ function buildDecadeRows(year: number, today: string): DayCellMeta[][] {
     const day = String(d.getUTCDate()).padStart(2, "0");
     const dateStr = `${y}-${m}-${day}`;
     const dow = d.getUTCDay();
-    const isMakeup = MAKEUP_WORKDAYS_2026.has(dateStr);
+    const isMakeup = CN_MAKEUP_WORKDAYS.has(dateStr);
     const isWeekend = (dow === 0 || dow === 6) && !isMakeup;
 
     days.push({
       date: dateStr,
       weekday: WEEKDAY_MAP[dow],
-      holiday: HOLIDAYS_2026[dateStr],
+      holiday: CN_HOLIDAYS[dateStr],
       isMakeup,
       isWeekend,
       isToday: dateStr === today,

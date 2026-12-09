@@ -3,44 +3,9 @@ import { NextResponse } from "next/server";
 import { getDb, isDatabaseConfigured } from "@/db";
 import { dailyTasks } from "@/db/schema";
 import { isAdminAuthenticated, safeEqual, verifyBearerToken } from "@/lib/auth";
+import { CN_HOLIDAYS, CN_MAKEUP_WORKDAYS } from "@/lib/holidays";
 
 const TZ_OFFSET_MS = 8 * 60 * 60 * 1000;
-
-const holidays: Record<string, string> = {
-  "2026-01-01": "元旦",
-  "2026-01-02": "元旦",
-  "2026-01-03": "元旦",
-  "2026-02-15": "春节",
-  "2026-02-16": "春节",
-  "2026-02-17": "春节",
-  "2026-02-18": "春节",
-  "2026-02-19": "春节",
-  "2026-02-20": "春节",
-  "2026-02-21": "春节",
-  "2026-02-22": "春节",
-  "2026-02-23": "春节",
-  "2026-04-04": "清明节",
-  "2026-04-05": "清明节",
-  "2026-04-06": "清明节",
-  "2026-05-01": "劳动节",
-  "2026-05-02": "劳动节",
-  "2026-05-03": "劳动节",
-  "2026-05-04": "劳动节",
-  "2026-05-05": "劳动节",
-  "2026-06-19": "端午节",
-  "2026-06-20": "端午节",
-  "2026-06-21": "端午节",
-  "2026-09-25": "中秋节",
-  "2026-09-26": "中秋节",
-  "2026-09-27": "中秋节",
-  "2026-10-01": "国庆节",
-  "2026-10-02": "国庆节",
-  "2026-10-03": "国庆节",
-  "2026-10-04": "国庆节",
-  "2026-10-05": "国庆节",
-  "2026-10-06": "国庆节",
-  "2026-10-07": "国庆节",
-};
 
 const weekdayMap = ["周日", "周一", "周二", "周三", "周四", "周五", "周六"];
 
@@ -70,6 +35,7 @@ type NotifyPayload = {
     date: string;
     weekday: string;
     holiday?: string;
+    isMakeup?: boolean;
     tasks: { todo: string[]; done: string[]; giveup: string[] };
   };
   past7: { date: string; holiday?: string; todo: string[] }[];
@@ -95,7 +61,11 @@ const buildPrompt = (mode: "morning" | "evening", payload: NotifyPayload) => {
     user:
       `当前时间（UTC+8）：${payload.now}\n` +
       `今日：${payload.today.date} ${payload.today.weekday}${
-        payload.today.holiday ? `（节假日：${payload.today.holiday}）` : ""
+        payload.today.holiday
+          ? `（节假日：${payload.today.holiday}）`
+          : payload.today.isMakeup
+            ? "（调休上班）"
+            : ""
       }\n` +
       `模式：${mode === "evening" ? "晚间复盘" : "早间计划"}\n\n` +
       `前7天未完成（todo）任务：\n${payload.past7
@@ -246,7 +216,7 @@ async function handleNotify(request: Request) {
       const date = addDaysToYmd(today, -i);
       past7.push({
         date,
-        holiday: holidays[date],
+        holiday: CN_HOLIDAYS[date],
         todo: byDate.get(date)?.todo ?? [],
       });
     }
@@ -258,7 +228,7 @@ async function handleNotify(request: Request) {
       const date = addDaysToYmd(today, i);
       next3.push({
         date,
-        holiday: holidays[date],
+        holiday: CN_HOLIDAYS[date],
         todo: byDate.get(date)?.todo ?? [],
       });
     }
@@ -277,7 +247,8 @@ async function handleNotify(request: Request) {
               ),
             ).getUTCDay()
           ],
-        holiday: holidays[today],
+        holiday: CN_HOLIDAYS[today],
+        isMakeup: CN_MAKEUP_WORKDAYS.has(today),
         tasks: todayTasks,
       },
       past7,
@@ -300,7 +271,11 @@ async function handleNotify(request: Request) {
     const fallbackContent =
       `当前时间：${payload.now}\n` +
       `今日${payload.today.date} ${payload.today.weekday} ${
-        payload.today.holiday ? `（节假日：${payload.today.holiday}）` : ""
+        payload.today.holiday
+          ? `（节假日：${payload.today.holiday}）`
+          : payload.today.isMakeup
+            ? "（调休上班）"
+            : ""
       }\n` +
       `todo: ${
         payload.today.tasks.todo.length
