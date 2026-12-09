@@ -75,6 +75,16 @@ function getLocalTodayYmd(): string {
   return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
 }
 
+function inferDefaultMealType(): "breakfast" | "lunch" | "dinner" | "snack" {
+  const now = new Date();
+  const minutes = now.getHours() * 60 + now.getMinutes();
+  if (minutes >= 5 * 60 && minutes < 10 * 60 + 30) return "breakfast";
+  if (minutes >= 10 * 60 + 30 && minutes < 14 * 60 + 30) return "lunch";
+  if (minutes >= 14 * 60 + 30 && minutes < 17 * 60) return "snack";
+  if (minutes >= 17 * 60 && minutes < 21 * 60) return "dinner";
+  return "snack";
+}
+
 function inferUserId(r: WeightRecordItem): "user1" | "user2" {
   if (r.userId === "user1" || r.userId === "user2") return r.userId;
   return r.weightKg >= 65 ? "user1" : "user2";
@@ -128,6 +138,7 @@ export function HealthWorkspace({
   const [mealType, setMealType] = useState<
     "breakfast" | "lunch" | "dinner" | "snack"
   >("lunch");
+  const mealTypeTouchedRef = useRef(false);
   const [mealNote, setMealNote] = useState("");
   const [mealCalories, setMealCalories] = useState("");
   const [mealLocation, setMealLocation] = useState("");
@@ -151,6 +162,12 @@ export function HealthWorkspace({
   const [wTime, setWTime] = useState("08:00");
   const [savingWeight, setSavingWeight] = useState(false);
   const [weightError, setWeightError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!mealTypeTouchedRef.current) {
+      setMealType(inferDefaultMealType());
+    }
+  }, []);
 
   useEffect(() => {
     if (autoNewMeal) {
@@ -330,6 +347,8 @@ export function HealthWorkspace({
       setMealShared(false);
       setShowMealLocation(false);
       setShowMealCalories(false);
+      mealTypeTouchedRef.current = false;
+      setMealType(inferDefaultMealType());
     } catch (err) {
       setMealUploadProgress(null);
       setMealError(err instanceof Error ? err.message : "网络异常，请稍后重试");
@@ -474,7 +493,10 @@ export function HealthWorkspace({
                   <button
                     key={mt.id}
                     type="button"
-                    onClick={() => setMealType(mt.id)}
+                    onClick={() => {
+                      mealTypeTouchedRef.current = true;
+                      setMealType(mt.id);
+                    }}
                     className={`h-8 rounded-md border px-2.5 text-[13px] font-medium transition-colors duration-150 ${
                       mealType === mt.id
                         ? "border-accent bg-accent-soft text-accent"
