@@ -485,6 +485,7 @@ export function HealthWorkspace({
           {/* Inline Meal Composer Card (Memos style) */}
           <form
             onSubmit={handleSaveMeal}
+            autoComplete="off"
             className="rounded-xl border border-hairline bg-surface p-4"
           >
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -519,6 +520,8 @@ export function HealthWorkspace({
             <input
               ref={mealNoteRef}
               type="text"
+              autoComplete="off"
+              data-form-type="other"
               value={mealNote}
               onChange={(e) => setMealNote(e.target.value)}
               placeholder="吃了什么？例如：鸡胸肉糙米饭、番茄牛腩面..."
@@ -553,6 +556,8 @@ export function HealthWorkspace({
               <div className="mt-3">
                 <input
                   type="number"
+                  autoComplete="off"
+                  data-form-type="other"
                   min={0}
                   value={mealCalories}
                   onChange={(e) => setMealCalories(e.target.value)}
@@ -807,6 +812,7 @@ export function HealthWorkspace({
           {/* Inline Weight Entry Card */}
           <form
             onSubmit={handleSaveWeight}
+            autoComplete="off"
             className="space-y-3 rounded-xl border border-hairline bg-surface p-4"
           >
             <p className="text-[13px] font-medium text-muted">
@@ -815,6 +821,8 @@ export function HealthWorkspace({
             <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
               <input
                 type="number"
+                autoComplete="off"
+                data-form-type="other"
                 step="0.1"
                 required
                 value={wKg}
@@ -824,6 +832,8 @@ export function HealthWorkspace({
               />
               <input
                 type="number"
+                autoComplete="off"
+                data-form-type="other"
                 step="1"
                 value={wImp}
                 onChange={(e) => setWImp(e.target.value)}

@@ -524,11 +524,14 @@ export function RenovationWorkspace({
             {/* Inline Expense Composer Card */}
             <form
               onSubmit={handleAddExpense}
+              autoComplete="off"
               className="space-y-3 rounded-xl border border-hairline bg-surface p-4"
             >
               <input
                 ref={expTitleRef}
                 type="text"
+                autoComplete="off"
+                data-form-type="other"
                 required
                 value={expTitle}
                 onChange={(e) => setExpTitle(e.target.value)}
@@ -550,6 +553,8 @@ export function RenovationWorkspace({
                 </select>
                 <input
                   type="text"
+                  autoComplete="nope"
+                  data-form-type="other"
                   value={expVendor}
                   onChange={(e) => setExpVendor(e.target.value)}
                   placeholder="商家（选填）"
@@ -557,6 +562,8 @@ export function RenovationWorkspace({
                 />
                 <input
                   type="number"
+                  autoComplete="nope"
+                  data-form-type="other"
                   min={0}
                   step="0.01"
                   value={expBudget}
@@ -566,6 +573,8 @@ export function RenovationWorkspace({
                 />
                 <input
                   type="number"
+                  autoComplete="nope"
+                  data-form-type="other"
                   min={0}
                   step="0.01"
                   value={expPaid}
@@ -648,10 +657,13 @@ export function RenovationWorkspace({
             {/* Inline Checklist Composer Card */}
             <form
               onSubmit={handleAddChecklist}
+              autoComplete="off"
               className="space-y-3 rounded-xl border border-hairline bg-surface p-4"
             >
               <input
                 type="text"
+                autoComplete="off"
+                data-form-type="other"
                 required
                 value={chkTitle}
                 onChange={(e) => setChkTitle(e.target.value)}
@@ -673,6 +685,8 @@ export function RenovationWorkspace({
                 </select>
                 <input
                   type="text"
+                  autoComplete="off"
+                  data-form-type="other"
                   value={chkNotes}
                   onChange={(e) => setChkNotes(e.target.value)}
                   placeholder="备注 / 验收标准（选填）"
@@ -768,11 +782,14 @@ export function RenovationWorkspace({
             {/* Inline Quote Composer Card */}
             <form
               onSubmit={handleAddQuote}
+              autoComplete="off"
               className="space-y-3 rounded-xl border border-hairline bg-surface p-4"
             >
               <div className="grid grid-cols-2 gap-2.5">
                 <input
                   type="text"
+                  autoComplete="off"
+                  data-form-type="other"
                   required
                   value={qCategory}
                   onChange={(e) => setQCategory(e.target.value)}
@@ -781,6 +798,8 @@ export function RenovationWorkspace({
                 />
                 <input
                   type="number"
+                  autoComplete="nope"
+                  data-form-type="other"
                   min={0}
                   value={qAmount}
                   onChange={(e) => setQAmount(e.target.value)}
@@ -791,6 +810,8 @@ export function RenovationWorkspace({
               <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
                 <input
                   type="text"
+                  autoComplete="nope"
+                  data-form-type="other"
                   required
                   value={qVendor}
                   onChange={(e) => setQVendor(e.target.value)}
@@ -799,6 +820,8 @@ export function RenovationWorkspace({
                 />
                 <input
                   type="text"
+                  autoComplete="nope"
+                  data-form-type="other"
                   value={qContact}
                   onChange={(e) => setQContact(e.target.value)}
                   placeholder="联系人或门店（选填）"

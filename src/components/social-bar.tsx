@@ -267,6 +267,8 @@ export function SocialBar({
           <div className="flex items-center gap-1.5">
             <input
               type="text"
+              autoComplete="off"
+              data-form-type="other"
               value={customEmoji}
               onChange={(e) => setCustomEmoji(e.target.value)}
               onKeyDown={(e) => {
@@ -319,9 +321,15 @@ export function SocialBar({
 
       {/* Inline Boost Composer */}
       {boostOpen && (
-        <form onSubmit={handleAddBoost} className="flex items-center gap-1.5">
+        <form
+          onSubmit={handleAddBoost}
+          autoComplete="off"
+          className="flex items-center gap-1.5"
+        >
           <input
             type="text"
+            autoComplete="off"
+            data-form-type="other"
             value={boostText}
             onChange={(e) => setBoostText(e.target.value)}
             placeholder="发一条 Boost..."

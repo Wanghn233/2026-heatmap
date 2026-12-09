@@ -112,6 +112,8 @@ export function LocationPicker({
           <MapPin className="pointer-events-none absolute left-3 h-4 w-4 text-muted" />
           <input
             type="text"
+            autoComplete="nope"
+            data-form-type="other"
             disabled={disabled}
             value={value}
             onChange={(e) => {

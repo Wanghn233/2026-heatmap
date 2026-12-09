@@ -119,10 +119,12 @@ export function RoomManagerSheet({
   return (
     <BottomSheet open={open} onClose={onClose} title="管理空间">
       <div className="space-y-5">
-        <form onSubmit={handleAdd} className="space-y-2.5">
+        <form onSubmit={handleAdd} autoComplete="off" className="space-y-2.5">
           <div className="grid grid-cols-[minmax(0,1fr)_80px_44px] gap-2">
             <input
               type="text"
+              autoComplete="off"
+              data-form-type="other"
               value={newName}
               onChange={(e) => setNewName(e.target.value)}
               placeholder="新增房间（如：书房）"
@@ -130,6 +132,8 @@ export function RoomManagerSheet({
             />
             <input
               type="number"
+              autoComplete="off"
+              data-form-type="other"
               step="0.1"
               min="0"
               value={newArea}
@@ -165,12 +169,16 @@ export function RoomManagerSheet({
                   <div className="flex min-w-0 flex-1 items-center gap-1.5">
                     <input
                       type="text"
+                      autoComplete="off"
+                      data-form-type="other"
                       value={editName}
                       onChange={(e) => setEditName(e.target.value)}
                       className="h-9 min-w-0 flex-1 rounded-md border border-accent bg-surface px-2.5 text-[16px] text-ink outline-none"
                     />
                     <input
                       type="number"
+                      autoComplete="off"
+                      data-form-type="other"
                       step="0.1"
                       min="0"
                       value={editArea}

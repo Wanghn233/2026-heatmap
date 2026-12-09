@@ -500,13 +500,19 @@ export function GanttChart({
         }
       >
         {editable ? (
-          <form onSubmit={handleSaveStage} className="space-y-4">
+          <form
+            onSubmit={handleSaveStage}
+            autoComplete="off"
+            className="space-y-4"
+          >
             <div>
               <label className="block text-[13px] font-medium text-muted">
                 工序名称
               </label>
               <input
                 type="text"
+                autoComplete="off"
+                data-form-type="other"
                 required
                 value={formName}
                 onChange={(e) => setFormName(e.target.value)}

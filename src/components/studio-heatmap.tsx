@@ -741,6 +741,8 @@ export function StudioHeatmap({
               <div className="flex items-center gap-3">
                 <input
                   type="text"
+                  autoComplete="off"
+                  data-form-type="other"
                   maxLength={4}
                   value={emojis[selectedDate] ?? ""}
                   onChange={(e) => setDayEmoji(selectedDate, e.target.value)}
@@ -800,11 +802,14 @@ export function StudioHeatmap({
                 e.preventDefault();
                 addTask("todo");
               }}
+              autoComplete="off"
               className="flex items-center gap-2"
             >
               <input
                 ref={taskInputRef}
                 type="text"
+                autoComplete="off"
+                data-form-type="other"
                 value={newTaskText}
                 onChange={(e) => setNewTaskText(e.target.value)}
                 placeholder="做点什么呢..."

@@ -306,6 +306,7 @@ export function DiaryManager({
       <form
         ref={formRef}
         onSubmit={handleSubmit}
+        autoComplete="off"
         className="rounded-xl border border-hairline bg-surface p-4"
       >
         {editing && (
@@ -327,6 +328,8 @@ export function DiaryManager({
         <input
           ref={titleInputRef}
           type="text"
+          autoComplete="off"
+          data-form-type="other"
           value={title}
           onChange={(e) => setTitle(e.target.value)}
           placeholder="日记标题，例如：水电交底完成，客厅点位微调"

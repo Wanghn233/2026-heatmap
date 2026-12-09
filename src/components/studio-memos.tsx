@@ -285,10 +285,13 @@ export function StudioMemos({
     <div className="space-y-5">
       <form
         onSubmit={handleSave}
+        autoComplete="off"
         className="rounded-xl border border-hairline bg-surface p-4"
       >
         <input
           type="text"
+          autoComplete="off"
+          data-form-type="other"
           value={draftTitle}
           onChange={(e) => setDraftTitle(e.target.value)}
           placeholder="标题（可选）"
@@ -409,6 +412,8 @@ export function StudioMemos({
           <Search className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-muted" />
           <input
             type="search"
+            autoComplete="off"
+            data-form-type="other"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="搜索备忘录、色号、知识点..."
