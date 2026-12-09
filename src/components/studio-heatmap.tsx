@@ -6,6 +6,8 @@ import { Solar } from "lunar-javascript";
 import {
   Check,
   ChevronDown,
+  ChevronLeft,
+  ChevronRight,
   ChevronUp,
   Plus,
   StickyNote,
@@ -33,7 +35,7 @@ export type HeatmapMemoItem = {
 };
 
 const WEEKDAY_MAP = ["周日", "周一", "周二", "周三", "周四", "周五", "周六"];
-
+const MIN_YEAR = 2026;
 
 const QUICK_EMOJIS = [
   "🏠",
@@ -57,6 +59,12 @@ type DayCellMeta = {
   isMakeup: boolean;
   isWeekend: boolean;
   isToday: boolean;
+};
+
+type YearCachePayload = {
+  tasks: HeatmapTaskItem[];
+  emojis: Record<string, string>;
+  memos?: HeatmapMemoItem[];
 };
 
 function getLocalTodayYmd(): string {
@@ -141,64 +149,107 @@ export function StudioHeatmap({
   const action = searchParams.get("action");
 
   const [todayStr, setTodayStr] = useState<string>("2026-12-07");
+  const currentYear = Number(todayStr.slice(0, 4)) || 2026;
+  const maxYear = currentYear + 1;
+
+  const [selectedYear, setSelectedYear] = useState<number | null>(null);
+  const displayYear = selectedYear ?? currentYear;
+  const isCurrentYear = displayYear === currentYear;
+
   const [tasks, setTasks] = useState<HeatmapTaskItem[]>(initialTasks);
+  const [todayTasks, setTodayTasks] = useState<HeatmapTaskItem[]>(initialTasks);
   const [memos, setMemos] = useState<HeatmapMemoItem[]>(initialMemos);
   const [emojis, setEmojis] = useState<Record<string, string>>(initialEmojis);
-  const [hydrated, setHydrated] = useState(initialTasks.length > 0);
+  const [todayHydrated, setTodayHydrated] = useState(initialTasks.length > 0);
   const [expanded, setExpanded] = useState(false);
   const [selectedDate, setSelectedDate] = useState<string | null>(null);
   const [newTaskText, setNewTaskText] = useState("");
   const taskInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
+    setTodayStr(getLocalTodayYmd());
+  }, []);
+
+  useEffect(() => {
     if (action === "today") {
       const today = getLocalTodayYmd();
       setTodayStr(today);
+      setSelectedYear(null);
       setSelectedDate(today);
       router.replace("/studio/year", { scroll: false });
       window.setTimeout(() => taskInputRef.current?.focus(), 260);
     }
   }, [action, router]);
 
+  // 按年份读取本地 SWR 缓存
   useEffect(() => {
-    setTodayStr(getLocalTodayYmd());
-    const cached = readLocalCache<{
-      tasks: HeatmapTaskItem[];
-      emojis: Record<string, string>;
-      memos?: HeatmapMemoItem[];
-    }>("heatmap");
+    const yearKey = `heatmap:${displayYear}`;
+    const cached =
+      readLocalCache<YearCachePayload>(yearKey) ??
+      (isCurrentYear ? readLocalCache<YearCachePayload>("heatmap") : null);
+
     if (cached) {
-      if (Array.isArray(cached.tasks)) setTasks(cached.tasks);
-      if (cached.emojis && typeof cached.emojis === "object") {
-        setEmojis(cached.emojis);
-      }
+      const nextTasks = Array.isArray(cached.tasks) ? cached.tasks : [];
+      const nextEmojis =
+        cached.emojis && typeof cached.emojis === "object" ? cached.emojis : {};
+      setTasks(nextTasks);
+      setEmojis(nextEmojis);
       if (Array.isArray(cached.memos)) setMemos(cached.memos);
-      setHydrated(true);
+      if (isCurrentYear) {
+        setTodayTasks(nextTasks.filter((t) => t.taskDate === todayStr));
+        setTodayHydrated(true);
+      }
+    } else if (!isCurrentYear) {
+      setTasks([]);
+      setEmojis({});
     }
-  }, []);
+  }, [displayYear, isCurrentYear, todayStr]);
 
+  // 写入按年分桶的本地缓存
   useEffect(() => {
-    if (dbConnected && (tasks.length > 0 || Object.keys(emojis).length > 0 || memos.length > 0)) {
-      writeLocalCache("heatmap", { tasks, emojis, memos });
+    if (
+      dbConnected &&
+      (tasks.length > 0 || Object.keys(emojis).length > 0 || memos.length > 0)
+    ) {
+      writeLocalCache(`heatmap:${displayYear}`, { tasks, emojis, memos });
     }
-  }, [dbConnected, tasks, emojis, memos]);
+  }, [dbConnected, displayYear, tasks, emojis, memos]);
 
+  // 从服务端同步当前所选年份的数据
   useEffect(() => {
-    if (!dbConnected) return;
+    if (!dbConnected) {
+      setTodayHydrated(true);
+      return;
+    }
+    let cancelled = false;
+
     const syncLatest = async () => {
       try {
         const [eventsRes, memosRes] = await Promise.all([
-          fetch("/api/events", { cache: "no-store" }),
+          fetch(`/api/events?year=${displayYear}`, { cache: "no-store" }),
           fetch("/api/memos", { cache: "no-store" }),
         ]);
+        if (cancelled) return;
+
         if (eventsRes.ok) {
           const data = await eventsRes.json().catch(() => ({}));
-          if (data.dbReady && Array.isArray(data.tasks)) {
+          if (!cancelled && data.dbReady && Array.isArray(data.tasks)) {
             setTasks((prev) =>
               JSON.stringify(prev) === JSON.stringify(data.tasks)
                 ? prev
                 : data.tasks,
             );
+            if (isCurrentYear) {
+              const latestToday = data.tasks.filter(
+                (t: HeatmapTaskItem) => t.taskDate === todayStr,
+              );
+              setTodayTasks((prev) =>
+                JSON.stringify(prev) === JSON.stringify(latestToday)
+                  ? prev
+                  : latestToday,
+              );
+              setTodayHydrated(true);
+            }
             if (data.emojis && typeof data.emojis === "object") {
               setEmojis((prev) =>
                 JSON.stringify(prev) === JSON.stringify(data.emojis)
@@ -206,11 +257,18 @@ export function StudioHeatmap({
                   : data.emojis,
               );
             }
+            writeLocalCache(`heatmap:${displayYear}`, {
+              tasks: data.tasks,
+              emojis:
+                data.emojis && typeof data.emojis === "object"
+                  ? data.emojis
+                  : {},
+            });
           }
         }
         if (memosRes.ok) {
           const mData = await memosRes.json().catch(() => ({}));
-          if (mData.dbReady && Array.isArray(mData.memos)) {
+          if (!cancelled && mData.dbReady && Array.isArray(mData.memos)) {
             const datedMemos: HeatmapMemoItem[] = mData.memos
               .filter((m: HeatmapMemoItem) => Boolean(m.memoDate))
               .map((m: HeatmapMemoItem) => ({
@@ -230,7 +288,9 @@ export function StudioHeatmap({
       } catch {
         // Ignore offline errors
       } finally {
-        setHydrated(true);
+        if (!cancelled && isCurrentYear) {
+          setTodayHydrated(true);
+        }
       }
     };
 
@@ -239,10 +299,12 @@ export function StudioHeatmap({
       if (document.visibilityState === "visible") syncLatest();
     };
     document.addEventListener("visibilitychange", onVisible);
-    return () => document.removeEventListener("visibilitychange", onVisible);
-  }, [dbConnected]);
+    return () => {
+      cancelled = true;
+      document.removeEventListener("visibilitychange", onVisible);
+    };
+  }, [dbConnected, displayYear, isCurrentYear, todayStr]);
 
-  const displayYear = Number(todayStr.slice(0, 4)) || 2026;
   const allRows = useMemo(
     () => buildDecadeRows(displayYear, todayStr),
     [displayYear, todayStr],
@@ -253,9 +315,9 @@ export function StudioHeatmap({
     return idx === -1 ? allRows.length - 1 : idx;
   }, [allRows]);
 
-  // 折叠时严格显示：前两行 + 当前行 + 后两行（共 5 行）
+  // 当前年折叠时显示 5 行（前2+今日+后2）；切到非当前年默认展开全年
   const visibleRows = useMemo(() => {
-    if (expanded) {
+    if (!isCurrentYear || expanded) {
       return allRows.map((row, idx) => ({ row, rowNumber: idx + 1 }));
     }
     let startIdx = Math.max(0, todayRowIndex - 2);
@@ -267,7 +329,7 @@ export function StudioHeatmap({
       row,
       rowNumber: startIdx + offset + 1,
     }));
-  }, [allRows, expanded, todayRowIndex]);
+  }, [allRows, expanded, isCurrentYear, todayRowIndex]);
 
   const statByDate = useMemo(() => {
     const map = new Map<
@@ -311,6 +373,22 @@ export function StudioHeatmap({
     [memos, selectedDate],
   );
 
+  const switchYear = (targetYear: number) => {
+    const clamped = Math.max(MIN_YEAR, Math.min(maxYear, targetYear));
+    setSelectedDate(null);
+    if (clamped === currentYear) {
+      setSelectedYear(null);
+      setExpanded(false);
+    } else {
+      setSelectedYear(clamped);
+    }
+  };
+
+  const openToday = () => {
+    setSelectedYear(null);
+    setSelectedDate(todayStr);
+  };
+
   const toggleStatus = async (task: HeatmapTaskItem) => {
     const nextStatus =
       task.status === "giveup"
@@ -322,6 +400,11 @@ export function StudioHeatmap({
     setTasks((prev) =>
       prev.map((t) => (t.id === task.id ? { ...t, status: nextStatus } : t)),
     );
+    if (task.taskDate === todayStr) {
+      setTodayTasks((prev) =>
+        prev.map((t) => (t.id === task.id ? { ...t, status: nextStatus } : t)),
+      );
+    }
 
     if (dbConnected) {
       await fetch("/api/events", {
@@ -335,6 +418,9 @@ export function StudioHeatmap({
   const giveUpOrDelete = async (task: HeatmapTaskItem) => {
     if (task.status === "giveup") {
       setTasks((prev) => prev.filter((t) => t.id !== task.id));
+      if (task.taskDate === todayStr) {
+        setTodayTasks((prev) => prev.filter((t) => t.id !== task.id));
+      }
       if (dbConnected) {
         await fetch(`/api/events?id=${task.id}`, { method: "DELETE" }).catch(
           () => {},
@@ -346,6 +432,11 @@ export function StudioHeatmap({
     setTasks((prev) =>
       prev.map((t) => (t.id === task.id ? { ...t, status: "giveup" } : t)),
     );
+    if (task.taskDate === todayStr) {
+      setTodayTasks((prev) =>
+        prev.map((t) => (t.id === task.id ? { ...t, status: "giveup" } : t)),
+      );
+    }
     if (dbConnected) {
       await fetch("/api/events", {
         method: "PATCH",
@@ -379,20 +470,24 @@ export function StudioHeatmap({
       const data = await res.json().catch(() => ({}));
       if (res.ok && data.task) {
         setTasks((prev) => [...prev, data.task]);
+        if (selectedDate === todayStr) {
+          setTodayTasks((prev) => [...prev, data.task]);
+        }
         return;
       }
     }
 
-    setTasks((prev) => [
-      ...prev,
-      {
-        id: Date.now(),
-        taskDate: selectedDate,
-        text: trimmed,
-        status,
-        memoId: memoId ?? null,
-      },
-    ]);
+    const fallbackTask: HeatmapTaskItem = {
+      id: Date.now(),
+      taskDate: selectedDate,
+      text: trimmed,
+      status,
+      memoId: memoId ?? null,
+    };
+    setTasks((prev) => [...prev, fallbackTask]);
+    if (selectedDate === todayStr) {
+      setTodayTasks((prev) => [...prev, fallbackTask]);
+    }
   };
 
   const setDayEmoji = async (date: string, emoji: string) => {
@@ -413,7 +508,7 @@ export function StudioHeatmap({
     }
   };
 
-  const todayVisibleTasks = tasks.filter(
+  const todayVisibleTasks = todayTasks.filter(
     (t) => t.taskDate === todayStr && t.status !== "giveup",
   );
 
@@ -422,26 +517,28 @@ export function StudioHeatmap({
       <div className="flex items-center justify-between gap-2">
         <p className="text-[13px] text-muted">一年只是 36 个 10 天而已</p>
         <div className="flex shrink-0 items-center gap-2">
+          {isCurrentYear && (
+            <button
+              type="button"
+              onClick={() => setExpanded((v) => !v)}
+              className="inline-flex h-9 shrink-0 items-center gap-1 whitespace-nowrap rounded-lg border border-hairline bg-surface px-3 text-[13px] font-medium text-ink transition-colors duration-150 hover:border-accent"
+            >
+              {expanded ? (
+                <>
+                  <ChevronUp className="h-4 w-4" />
+                  <span>收起</span>
+                </>
+              ) : (
+                <>
+                  <ChevronDown className="h-4 w-4" />
+                  <span>展开全年</span>
+                </>
+              )}
+            </button>
+          )}
           <button
             type="button"
-            onClick={() => setExpanded((v) => !v)}
-            className="inline-flex h-9 shrink-0 items-center gap-1 whitespace-nowrap rounded-lg border border-hairline bg-surface px-3 text-[13px] font-medium text-ink transition-colors duration-150 hover:border-accent"
-          >
-            {expanded ? (
-              <>
-                <ChevronUp className="h-4 w-4" />
-                <span>收起</span>
-              </>
-            ) : (
-              <>
-                <ChevronDown className="h-4 w-4" />
-                <span>展开全年</span>
-              </>
-            )}
-          </button>
-          <button
-            type="button"
-            onClick={() => setSelectedDate(todayStr)}
+            onClick={openToday}
             className="h-9 rounded-lg bg-accent px-3 text-[13px] font-medium text-white"
           >
             今日
@@ -452,6 +549,30 @@ export function StudioHeatmap({
       {/* Vertical 10-per-row Decade Heatmap Card */}
       <div className="rounded-xl border border-hairline bg-surface p-3.5 md:p-5">
         <div className="mx-auto max-w-[420px]">
+          <div className="mb-3 flex items-center justify-center gap-2">
+            <button
+              type="button"
+              onClick={() => switchYear(displayYear - 1)}
+              disabled={displayYear <= MIN_YEAR}
+              aria-label="上一年"
+              className="flex h-8 w-8 items-center justify-center rounded-lg border border-hairline bg-canvas text-ink transition-colors duration-150 hover:border-accent disabled:opacity-30"
+            >
+              <ChevronLeft className="h-4 w-4" />
+            </button>
+            <span className="min-w-[4.5rem] text-center text-[15px] font-semibold text-ink tabular-nums">
+              {displayYear}
+            </span>
+            <button
+              type="button"
+              onClick={() => switchYear(displayYear + 1)}
+              disabled={displayYear >= maxYear}
+              aria-label="下一年"
+              className="flex h-8 w-8 items-center justify-center rounded-lg border border-hairline bg-canvas text-ink transition-colors duration-150 hover:border-accent disabled:opacity-30"
+            >
+              <ChevronRight className="h-4 w-4" />
+            </button>
+          </div>
+
           <div className="mb-2 grid grid-cols-[28px_repeat(10,minmax(0,1fr))] items-center gap-1.5 text-center text-[12px] text-muted tabular-nums">
             <span />
             {Array.from({ length: 10 }, (_, i) => (
@@ -557,13 +678,13 @@ export function StudioHeatmap({
           </h2>
           <button
             type="button"
-            onClick={() => setSelectedDate(todayStr)}
+            onClick={openToday}
             className="text-[13px] font-medium text-accent"
           >
             打开面板
           </button>
         </div>
-        {!hydrated ? (
+        {!todayHydrated ? (
           <div className="mt-2 space-y-2.5 py-2">
             <div className="h-4 w-2/3 animate-pulse rounded bg-subtle" />
             <div className="h-4 w-1/2 animate-pulse rounded bg-subtle" />
@@ -639,7 +760,6 @@ export function StudioHeatmap({
                       <span className="ml-2 text-[#ef4444]">班</span>
                     )}
                   </p>
-
                 </div>
               </div>
               {emojis[selectedDate] && (

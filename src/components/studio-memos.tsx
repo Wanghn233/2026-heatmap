@@ -566,6 +566,20 @@ export function StudioMemos({
                 user1Name={user1Name}
                 user2Name={user2Name}
                 dbConnected={dbConnected}
+                onReactionsChange={(next) =>
+                  setMemos((prev) =>
+                    prev.map((m) =>
+                      m.id === memo.id ? { ...m, reactions: next } : m,
+                    ),
+                  )
+                }
+                onCommentsChange={(next) =>
+                  setMemos((prev) =>
+                    prev.map((m) =>
+                      m.id === memo.id ? { ...m, comments: next } : m,
+                    ),
+                  )
+                }
               />
             </article>
           ))}

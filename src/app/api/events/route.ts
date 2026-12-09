@@ -1,4 +1,4 @@
-import { asc, eq } from "drizzle-orm";
+import { and, asc, eq, gte, lte } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { getDb, isDatabaseConfigured } from "@/db";
@@ -33,14 +33,50 @@ export async function GET(request: Request) {
     return NextResponse.json({ tasks: [], emojis: {}, dbReady: false });
   }
 
+  const { searchParams } = new URL(request.url);
+  const yearParam = searchParams.get("year")?.trim();
+  const validYear =
+    yearParam && /^\d{4}$/.test(yearParam) ? yearParam : null;
+  const startDate = validYear ? `${validYear}-01-01` : null;
+  const endDate = validYear ? `${validYear}-12-31` : null;
+
   try {
     const db = getDb();
     const [tasks, metas] = await Promise.all([
-      db
-        .select()
-        .from(dailyTasks)
-        .orderBy(asc(dailyTasks.taskDate), asc(dailyTasks.sortOrder), asc(dailyTasks.id)),
-      db.select().from(dailyMeta),
+      startDate && endDate
+        ? db
+            .select()
+            .from(dailyTasks)
+            .where(
+              and(
+                gte(dailyTasks.taskDate, startDate),
+                lte(dailyTasks.taskDate, endDate),
+              ),
+            )
+            .orderBy(
+              asc(dailyTasks.taskDate),
+              asc(dailyTasks.sortOrder),
+              asc(dailyTasks.id),
+            )
+        : db
+            .select()
+            .from(dailyTasks)
+            .orderBy(
+              asc(dailyTasks.taskDate),
+              asc(dailyTasks.sortOrder),
+              asc(dailyTasks.id),
+            ),
+      startDate && endDate
+        ? db
+            .select()
+            .from(dailyMeta)
+            .where(
+              and(
+                gte(dailyMeta.taskDate, startDate),
+                lte(dailyMeta.taskDate, endDate),
+              ),
+            )
+        : db.select().from(dailyMeta),
     ]);
 
     const emojis: Record<string, string> = {};

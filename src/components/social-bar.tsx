@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Rocket, Send, SmilePlus, X } from "lucide-react";
 import type {
   CommentItem,
@@ -19,6 +19,8 @@ export function SocialBar({
   user1Name,
   user2Name,
   dbConnected = true,
+  onReactionsChange,
+  onCommentsChange,
 }: {
   targetType: InteractionTargetType;
   targetId: number;
@@ -28,6 +30,8 @@ export function SocialBar({
   user1Name: string;
   user2Name: string;
   dbConnected?: boolean;
+  onReactionsChange?: (next: ReactionItem[]) => void;
+  onCommentsChange?: (next: CommentItem[]) => void;
 }) {
   const [reactions, setReactions] = useState<ReactionItem[]>(initialReactions);
   const [boosts, setBoosts] = useState<CommentItem[]>(initialComments);
@@ -36,6 +40,15 @@ export function SocialBar({
   const [boostOpen, setBoostOpen] = useState(false);
   const [boostText, setBoostText] = useState("");
   const [submittingBoost, setSubmittingBoost] = useState(false);
+
+  // 同步父组件从服务端拉取的最新点赞与 Boost，避免停留在 SWR 旧缓存
+  useEffect(() => {
+    setReactions(initialReactions);
+  }, [initialReactions]);
+
+  useEffect(() => {
+    setBoosts(initialComments);
+  }, [initialComments]);
 
   const userName = (uid: string) => (uid === "user2" ? user2Name : user1Name);
 
@@ -60,24 +73,31 @@ export function SocialBar({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [reactions, currentUserId, user1Name, user2Name]);
 
+  const commitReactions = (next: ReactionItem[]) => {
+    setReactions(next);
+    onReactionsChange?.(next);
+  };
+
+  const commitBoosts = (next: CommentItem[]) => {
+    setBoosts(next);
+    onCommentsChange?.(next);
+  };
+
   const toggleReaction = async (rawEmoji: string) => {
     const emoji = rawEmoji.trim();
     if (!emoji) return;
 
-    const existing = reactions.find(
+    const prevReactions = reactions;
+    const existing = prevReactions.find(
       (r) => r.userId === currentUserId && r.emoji === emoji,
     );
 
-    if (existing) {
-      setReactions((prev) => prev.filter((r) => r.id !== existing.id));
-    } else {
-      const tempId = -Date.now();
-      setReactions((prev) => [
-        ...prev,
-        { id: tempId, userId: currentUserId, emoji },
-      ]);
-    }
+    const tempId = -Date.now();
+    const optimistic = existing
+      ? prevReactions.filter((r) => r.id !== existing.id)
+      : [...prevReactions, { id: tempId, userId: currentUserId, emoji }];
 
+    commitReactions(optimistic);
     setPickerOpen(false);
     setCustomEmoji("");
 
@@ -95,17 +115,23 @@ export function SocialBar({
         }),
       });
       const data = await res.json().catch(() => ({}));
-      if (res.ok && data.added && data.reaction) {
-        setReactions((prev) =>
-          prev.map((r) =>
-            r.id < 0 && r.userId === currentUserId && r.emoji === emoji
-              ? data.reaction
-              : r,
-          ),
+      if (!res.ok) {
+        commitReactions(prevReactions);
+        return;
+      }
+      if (data.added && data.reaction) {
+        const synced = optimistic.some((r) => r.id === tempId)
+          ? optimistic.map((r) => (r.id === tempId ? data.reaction : r))
+          : [...optimistic, data.reaction];
+        commitReactions(synced);
+      } else if (data.added === false) {
+        const synced = optimistic.filter(
+          (r) => !(r.userId === currentUserId && r.emoji === emoji),
         );
+        commitReactions(synced);
       }
     } catch {
-      // keep optimistic state
+      commitReactions(prevReactions);
     }
   };
 
@@ -130,11 +156,13 @@ export function SocialBar({
         });
         const data = await res.json().catch(() => ({}));
         if (res.ok && data.comment) {
-          setBoosts((prev) => [...prev, data.comment]);
+          commitBoosts([...boosts, data.comment]);
+          setBoostText("");
+          setBoostOpen(false);
         }
       } else {
-        setBoosts((prev) => [
-          ...prev,
+        commitBoosts([
+          ...boosts,
           {
             id: Date.now(),
             userId: currentUserId,
@@ -143,20 +171,29 @@ export function SocialBar({
             createdAt: new Date().toISOString(),
           },
         ]);
+        setBoostText("");
+        setBoostOpen(false);
       }
-      setBoostText("");
-      setBoostOpen(false);
     } finally {
       setSubmittingBoost(false);
     }
   };
 
   const handleDeleteBoost = async (commentId: number) => {
-    setBoosts((prev) => prev.filter((c) => c.id !== commentId));
-    if (dbConnected) {
-      await fetch(`/api/interactions?commentId=${commentId}`, {
+    const prevBoosts = boosts;
+    const nextBoosts = prevBoosts.filter((c) => c.id !== commentId);
+    commitBoosts(nextBoosts);
+
+    if (!dbConnected) return;
+    try {
+      const res = await fetch(`/api/interactions?commentId=${commentId}`, {
         method: "DELETE",
-      }).catch(() => {});
+      });
+      if (!res.ok) {
+        commitBoosts(prevBoosts);
+      }
+    } catch {
+      commitBoosts(prevBoosts);
     }
   };
 

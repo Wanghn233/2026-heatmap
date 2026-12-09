@@ -744,6 +744,24 @@ export function HealthWorkspace({
                             user1Name={user1Name}
                             user2Name={user2Name}
                             dbConnected={dbConnected}
+                            onReactionsChange={(next) =>
+                              setMeals((prev) =>
+                                prev.map((m) =>
+                                  m.id === meal.id
+                                    ? { ...m, reactions: next }
+                                    : m,
+                                ),
+                              )
+                            }
+                            onCommentsChange={(next) =>
+                              setMeals((prev) =>
+                                prev.map((m) =>
+                                  m.id === meal.id
+                                    ? { ...m, comments: next }
+                                    : m,
+                                ),
+                              )
+                            }
                           />
                         </div>
                       </article>
