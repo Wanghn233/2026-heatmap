@@ -15,6 +15,7 @@ import {
   Receipt,
   StickyNote,
   Utensils,
+  Wrench,
 } from "lucide-react";
 import { BottomSheet } from "@/components/bottom-sheet";
 import {
@@ -25,6 +26,7 @@ import {
 const MOBILE_TABS = [
   { href: "/studio/year", label: "热力图", icon: CalendarDays },
   { href: "/studio", label: "今日", icon: LayoutDashboard, exact: true },
+  { href: "/studio/tools", label: "工具", icon: Wrench },
   { href: "/studio/memos", label: "备忘", icon: StickyNote },
   { href: "/studio/renovation", label: "装修", icon: Hammer },
 ];
@@ -35,6 +37,7 @@ const DESKTOP_GROUPS = [
     items: [
       { href: "/studio/year", label: "年度热力图", icon: CalendarDays },
       { href: "/studio", label: "今日总览", icon: LayoutDashboard, exact: true },
+      { href: "/studio/tools", label: "工具箱", icon: Wrench },
       { href: "/studio/memos", label: "备忘录", icon: StickyNote },
       { href: "/studio/weight", label: "食记与体重", icon: Utensils },
     ],
@@ -263,12 +266,12 @@ export function StudioShell({
         <Plus className="h-6 w-6" />
       </button>
 
-      {/* Mobile bottom 4-tab bar */}
+      {/* Mobile bottom 5-tab bar */}
       <nav
         aria-label="工作台导航"
         className="fixed inset-x-0 bottom-0 z-30 border-t border-hairline bg-[var(--nav-bg)] pb-safe backdrop-blur-md md:hidden"
       >
-        <div className="grid h-[56px] grid-cols-4">
+        <div className="grid h-[56px] grid-cols-5">
           {MOBILE_TABS.map((item) => {
             const Icon = item.icon;
             const active = isActive(item.href, item.exact);
