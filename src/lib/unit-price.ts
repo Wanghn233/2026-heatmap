@@ -36,6 +36,7 @@ export const DIMENSIONS: Record<DimensionId, DimensionConfig> = {
       { id: "liang", label: "两", toBase: 50 },
     ],
     normOptions: [
+      { value: 50, label: "每 50g (1两)", shortLabel: "50g" },
       { value: 100, label: "每 100g", shortLabel: "100g" },
       { value: 500, label: "每 500g (1斤)", shortLabel: "500g" },
       { value: 1000, label: "每 1kg", shortLabel: "1kg" },
