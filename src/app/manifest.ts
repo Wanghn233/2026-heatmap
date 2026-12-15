@@ -23,12 +23,6 @@ export default function manifest(): MetadataRoute.Manifest {
         type: "image/png",
       },
       {
-        src: "/512.png",
-        sizes: "512x512",
-        type: "image/png",
-        purpose: "maskable",
-      },
-      {
         src: "/logo.svg",
         sizes: "any",
         type: "image/svg+xml",
