@@ -690,7 +690,7 @@ export function StudioHeatmap({
             <div className="h-4 w-1/2 animate-pulse rounded bg-subtle" />
           </div>
         ) : todayVisibleTasks.length === 0 ? (
-          <p className="py-4 text-[13px] text-muted">今日无事</p>
+          <p className="py-6 text-center text-[13px] text-muted">今日无事</p>
         ) : (
           <ul className="mt-2 divide-y divide-hairline">
             {todayVisibleTasks.map((t) => (

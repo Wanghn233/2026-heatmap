@@ -175,7 +175,7 @@ export function StudioToday() {
         {!hydrated ? (
           <div className="h-24 animate-pulse rounded-xl border border-hairline bg-surface" />
         ) : summary.pinnedMemos.length === 0 ? (
-          <div className="rounded-xl border border-hairline bg-surface p-5 text-[13px] text-muted">
+          <div className="rounded-xl border border-hairline bg-surface p-6 text-center text-[13px] text-muted">
             暂无置顶备忘
           </div>
         ) : (

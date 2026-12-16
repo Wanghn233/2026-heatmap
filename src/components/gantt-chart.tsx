@@ -731,8 +731,8 @@ export function GanttChart({
                   <span>关联施工日记（{linkedDiaries.length}）</span>
                 </h3>
                 {linkedDiaries.length === 0 ? (
-                  <p className="mt-2 text-[13px] text-muted">
-                    该阶段暂未发布公开日记。
+                  <p className="py-4 text-center text-[13px] text-muted">
+                    该阶段暂未发布公开日记
                   </p>
                 ) : (
                   <ul className="mt-2.5 divide-y divide-hairline">
