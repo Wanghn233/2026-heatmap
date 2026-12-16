@@ -61,13 +61,25 @@ body {
   line-height: 1.65;
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
 }
 
-/* Prevent iOS Safari / PWA auto-zoom on form focus */
+/* Prevent iOS Safari / PWA auto-zoom on form focus & allow selection inside inputs */
 input,
 textarea,
 select {
   font-size: 16px;
+}
+
+input,
+textarea,
+[contenteditable="true"],
+[data-allow-select="true"] {
+  -webkit-touch-callout: default;
+  -webkit-user-select: text;
+  user-select: text;
 }
 
 .tabular-nums {
