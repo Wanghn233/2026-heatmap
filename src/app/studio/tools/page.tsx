@@ -5,7 +5,7 @@ const TOOL_CARDS = [
   {
     href: "/studio/tools/unit-price",
     name: "单价对比计算器",
-    desc: "支持套装多规格累加、单位归一化、预算反算与多组比价本地保存",
+    desc: "支持套装多规格累加、单位归一化、预算反算与多组比价",
     icon: Scale,
   },
 ];
@@ -17,9 +17,6 @@ export default function StudioToolsPage() {
         <h1 className="text-[22px] font-semibold tracking-[-0.025em] text-ink">
           工具箱
         </h1>
-        <p className="mt-1 text-[13px] text-muted">
-          日常顺手小工具，数据仅保存在当前浏览器
-        </p>
       </div>
 
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">

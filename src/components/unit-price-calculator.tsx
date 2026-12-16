@@ -296,14 +296,9 @@ export function UnitPriceCalculator() {
           >
             <ArrowLeft className="h-4 w-4" />
           </Link>
-          <div>
-            <h1 className="text-[20px] font-semibold tracking-[-0.025em] text-ink">
-              单价对比计算器
-            </h1>
-            <p className="text-[12px] text-muted">
-              支持套装多规格累加 · 自动保存在本地浏览器
-            </p>
-          </div>
+          <h1 className="text-[20px] font-semibold tracking-[-0.025em] text-ink">
+            单价对比计算器
+          </h1>
         </div>
       </div>
 
