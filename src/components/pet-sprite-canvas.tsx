@@ -541,7 +541,7 @@ export function PetSpriteCanvas({
   className = "",
 }: PetSpriteCanvasProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  const imgRef = useRef<HTMLImageElement | null>(null);
+  const imgRef = useRef<{ src: string; img: HTMLImageElement } | null>(null);
   const propsRef = useRef({ src, stage, mood, wingMode, expression, size });
   propsRef.current = { src, stage, mood, wingMode, expression, size };
 
@@ -550,7 +550,7 @@ export function PetSpriteCanvas({
     loadCachedImage(src)
       .then((img) => {
         if (!cancelled) {
-          imgRef.current = img;
+          imgRef.current = { src, img };
         }
       })
       .catch(() => {});
@@ -600,7 +600,11 @@ export function PetSpriteCanvas({
         canvas.height = targetH;
       }
 
-      const img = imgRef.current;
+      const imgEntry = imgRef.current;
+      const img =
+        (imgEntry && imgEntry.src === curSrc ? imgEntry.img : null) ??
+        IMAGE_CACHE.get(curSrc) ??
+        null;
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.clearRect(0, 0, cssW, cssH);
 
