@@ -32,6 +32,7 @@ interface PetSpriteCanvasProps {
 
 type StageFaceRig = {
   faceFill: string;
+  faceFillTransparent: string;
   lineColor: string;
   eyeL: [number, number];
   eyeR: [number, number];
@@ -44,57 +45,61 @@ type StageFaceRig = {
   cheekR: [number, number];
 };
 
-// Measured on 320x320 sprites (normalized /320 at draw time)
+// Visually verified on 320x320 sprites so zero eye-rim or eyelash residue peeks out
 const STAGE_FACE_RIGS: Record<PetStageNum, StageFaceRig> = {
   1: {
-    faceFill: "#dceff6",
+    faceFill: "rgba(222, 239, 248, 1)",
+    faceFillTransparent: "rgba(222, 239, 248, 0)",
     lineColor: "#283b54",
-    eyeL: [120, 186],
-    eyeR: [199, 186],
-    eyeRx: 21,
-    eyeRy: 19,
+    eyeL: [119, 189],
+    eyeR: [201, 189],
+    eyeRx: 33,
+    eyeRy: 31,
     mouth: [160, 217],
-    mouthRx: 14,
-    mouthRy: 11,
+    mouthRx: 16,
+    mouthRy: 13,
     cheekL: [108, 206],
     cheekR: [210, 206],
   },
   2: {
-    faceFill: "#fee8d6",
+    faceFill: "rgba(254, 232, 214, 1)",
+    faceFillTransparent: "rgba(254, 232, 214, 0)",
     lineColor: "#4e302c",
-    eyeL: [124, 155],
-    eyeR: [194, 155],
-    eyeRx: 22,
-    eyeRy: 18,
+    eyeL: [122, 155],
+    eyeR: [197, 155],
+    eyeRx: 32,
+    eyeRy: 27,
     mouth: [159, 179],
-    mouthRx: 14,
-    mouthRy: 10,
+    mouthRx: 16,
+    mouthRy: 12,
     cheekL: [110, 172],
     cheekR: [208, 172],
   },
   3: {
-    faceFill: "#fdeadd",
+    faceFill: "rgba(253, 234, 221, 1)",
+    faceFillTransparent: "rgba(253, 234, 221, 0)",
     lineColor: "#472e2b",
-    eyeL: [125, 134],
-    eyeR: [195, 134],
-    eyeRx: 22,
-    eyeRy: 18,
+    eyeL: [123, 136],
+    eyeR: [197, 136],
+    eyeRx: 32,
+    eyeRy: 26,
     mouth: [160, 160],
-    mouthRx: 14,
-    mouthRy: 10,
+    mouthRx: 16,
+    mouthRy: 12,
     cheekL: [112, 152],
     cheekR: [208, 152],
   },
   4: {
-    faceFill: "#ffeadd",
+    faceFill: "rgba(255, 234, 221, 1)",
+    faceFillTransparent: "rgba(255, 234, 221, 0)",
     lineColor: "#4b312d",
-    eyeL: [128, 148],
-    eyeR: [192, 148],
-    eyeRx: 20,
-    eyeRy: 17,
+    eyeL: [126, 149],
+    eyeR: [194, 149],
+    eyeRx: 30,
+    eyeRy: 24,
     mouth: [160, 172],
-    mouthRx: 13,
-    mouthRy: 10,
+    mouthRx: 15,
+    mouthRy: 12,
     cheekL: [115, 164],
     cheekR: [205, 164],
   },
@@ -161,21 +166,28 @@ function drawFacialOverlay(
   const mry = rig.mouthRy * unitScale;
   const lineW = Math.max(1.4, 4.2 * unitScale);
 
+  const coverOval = (cx: number, cy: number, ox: number, oy: number) => {
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.scale(ox, oy);
+    const grad = ctx.createRadialGradient(0, 0, 0, 0, 0, 1.08);
+    grad.addColorStop(0, rig.faceFill);
+    grad.addColorStop(0.78, rig.faceFill);
+    grad.addColorStop(1, rig.faceFillTransparent);
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.arc(0, 0, 1.08, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  };
+
   const coverEyes = () => {
-    ctx.fillStyle = rig.faceFill;
-    ctx.beginPath();
-    ctx.ellipse(lx, ly, erx * 1.06, ery * 1.08, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.beginPath();
-    ctx.ellipse(rx, ry, erx * 1.06, ery * 1.08, 0, 0, Math.PI * 2);
-    ctx.fill();
+    coverOval(lx, ly, erx, ery);
+    coverOval(rx, ry, erx, ery);
   };
 
   const coverMouth = () => {
-    ctx.fillStyle = rig.faceFill;
-    ctx.beginPath();
-    ctx.ellipse(mx, my, mrx * 1.15, mry * 1.15, 0, 0, Math.PI * 2);
-    ctx.fill();
+    coverOval(mx, my, mrx, mry);
   };
 
   const drawRosyCheeks = (alpha = 0.34) => {
@@ -197,8 +209,8 @@ function drawFacialOverlay(
   if (expression === "blink" || expression === "sleep") {
     // Peaceful closed eyelids (downward gentle curves)
     coverEyes();
-    const w = erx * 0.78;
-    const dip = ery * (expression === "sleep" ? 0.42 : 0.28);
+    const w = erx * 0.62;
+    const dip = ery * (expression === "sleep" ? 0.32 : 0.22);
 
     ctx.beginPath();
     ctx.moveTo(lx - w, ly);
@@ -233,24 +245,24 @@ function drawFacialOverlay(
     // Upturned crescent smiling eyes + warm blush
     coverEyes();
     drawRosyCheeks(0.32);
-    const w = erx * 0.76;
-    const arch = ery * 0.56;
+    const w = erx * 0.6;
+    const arch = ery * 0.42;
 
     ctx.beginPath();
-    ctx.moveTo(lx - w, ly + arch * 0.4);
-    ctx.quadraticCurveTo(lx, ly - arch * 1.4, lx + w, ly + arch * 0.4);
+    ctx.moveTo(lx - w, ly + arch * 0.35);
+    ctx.quadraticCurveTo(lx, ly - arch * 1.45, lx + w, ly + arch * 0.35);
     ctx.stroke();
 
     ctx.beginPath();
-    ctx.moveTo(rx - w, ry + arch * 0.4);
-    ctx.quadraticCurveTo(rx, ry - arch * 1.4, rx + w, ry + arch * 0.4);
+    ctx.moveTo(rx - w, ry + arch * 0.35);
+    ctx.quadraticCurveTo(rx, ry - arch * 1.45, rx + w, ry + arch * 0.35);
     ctx.stroke();
   } else if (expression === "squint") {
     // Adorable '> <' squeezed happy eyes + extra rosy cheeks
     coverEyes();
     drawRosyCheeks(0.42);
-    const w = erx * 0.68;
-    const h = ery * 0.48;
+    const w = erx * 0.52;
+    const h = ery * 0.36;
 
     // Left eye '>'
     ctx.beginPath();
