@@ -1,23 +1,17 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
   CalendarDays,
-  CheckSquare,
   ExternalLink,
   Hammer,
   LayoutDashboard,
   LogOut,
-  NotebookPen,
-  Plus,
-  Receipt,
   StickyNote,
   Utensils,
   Wrench,
 } from "lucide-react";
-import { BottomSheet } from "@/components/bottom-sheet";
 import { VirtualPet } from "@/components/virtual-pet";
 import {
   clearAllLocalCaches,
@@ -45,42 +39,7 @@ const DESKTOP_GROUPS = [
   },
   {
     title: "装修管理",
-    items: [
-      { href: "/studio/renovation", label: "装修总控", icon: Hammer },
-    ],
-  },
-];
-
-const QUICK_ACTIONS = [
-  {
-    href: "/studio/weight?tab=meals&action=new-meal",
-    label: "写一条食记",
-    desc: "拍下今天吃了什么，支持两人一起吃共享",
-    icon: Utensils,
-  },
-  {
-    href: "/studio/renovation?action=new-diary",
-    label: "写施工日记",
-    desc: "记录施工进度与现场照片",
-    icon: NotebookPen,
-  },
-  {
-    href: "/studio/memos?action=new",
-    label: "记一条备忘",
-    desc: "随手记尺寸、电话、色号或灵感",
-    icon: StickyNote,
-  },
-  {
-    href: "/studio/renovation?tab=budget&action=new",
-    label: "记一笔账",
-    desc: "登记定金、尾款与支出明细",
-    icon: Receipt,
-  },
-  {
-    href: "/studio/year?action=today",
-    label: "加今日待办",
-    desc: "快速写入热力图今日 TODO",
-    icon: CheckSquare,
+    items: [{ href: "/studio/renovation", label: "装修总控", icon: Hammer }],
   },
 ];
 
@@ -93,49 +52,6 @@ export function StudioShell({
 }) {
   const pathname = usePathname();
   const router = useRouter();
-  const [quickOpen, setQuickOpen] = useState(false);
-  const [fabVisible, setFabVisible] = useState(true);
-  const lastScrollYRef = useRef(0);
-
-  useEffect(() => {
-    setFabVisible(true);
-    lastScrollYRef.current = window.scrollY;
-  }, [pathname]);
-
-  useEffect(() => {
-    const handleScroll = () => {
-      const currentY = Math.max(window.scrollY, 0);
-      const maxScroll = Math.max(
-        document.documentElement.scrollHeight - window.innerHeight,
-        0,
-      );
-
-      if (currentY <= 32) {
-        setFabVisible(true);
-        lastScrollYRef.current = currentY;
-        return;
-      }
-
-      // Ignore iOS elastic overscroll bounce at the very bottom
-      if (maxScroll > 0 && currentY >= maxScroll - 8) {
-        lastScrollYRef.current = currentY;
-        return;
-      }
-
-      const delta = currentY - lastScrollYRef.current;
-      if (Math.abs(delta) < 10) return;
-
-      if (delta > 0 && currentY > 48) {
-        setFabVisible(false);
-      } else if (delta < 0) {
-        setFabVisible(true);
-      }
-      lastScrollYRef.current = currentY;
-    };
-
-    window.addEventListener("scroll", handleScroll, { passive: true });
-    return () => window.removeEventListener("scroll", handleScroll);
-  }, []);
 
   const isActive = (href: string, exact?: boolean) =>
     exact ? pathname === href : pathname.startsWith(href);
@@ -251,22 +167,6 @@ export function StudioShell({
         </main>
       </div>
 
-      {/* Floating single-thumb quick capture button (hides on scroll down) */}
-      <button
-        type="button"
-        onClick={() => setQuickOpen(true)}
-        aria-label="快捷记录"
-        aria-hidden={!fabVisible}
-        tabIndex={fabVisible ? 0 : -1}
-        className={`fixed right-4 bottom-[calc(72px+env(safe-area-inset-bottom,0px))] z-40 flex h-13 w-13 items-center justify-center rounded-full bg-accent text-white shadow-lg transition-[transform,opacity] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-95 md:right-7 md:bottom-7 ${
-          fabVisible
-            ? "translate-y-0 scale-100 opacity-100"
-            : "pointer-events-none translate-y-16 scale-75 opacity-0"
-        }`}
-      >
-        <Plus className="h-6 w-6" />
-      </button>
-
       {/* Mobile bottom 5-tab bar */}
       <nav
         aria-label="工作台导航"
@@ -294,41 +194,8 @@ export function StudioShell({
         </div>
       </nav>
 
-      {/* Draggable 2D Co-Raised Virtual Pet */}
+      {/* Draggable 2D Virtual Pet (replaces floating '+' FAB with radial quick-action menu) */}
       <VirtualPet />
-
-      {/* Quick capture Bottom Sheet */}
-      <BottomSheet
-        open={quickOpen}
-        onClose={() => setQuickOpen(false)}
-        title="快捷记录"
-      >
-        <div className="divide-y divide-hairline">
-          {QUICK_ACTIONS.map((action) => {
-            const Icon = action.icon;
-            return (
-              <Link
-                key={action.href}
-                href={action.href}
-                onClick={() => setQuickOpen(false)}
-                className="flex min-h-[60px] items-center gap-3.5 py-3 transition-colors duration-150 hover:text-accent"
-              >
-                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-subtle text-ink">
-                  <Icon className="h-5 w-5" />
-                </span>
-                <span className="min-w-0 flex-1">
-                  <span className="block text-[15px] font-medium text-ink">
-                    {action.label}
-                  </span>
-                  <span className="block text-[13px] text-muted">
-                    {action.desc}
-                  </span>
-                </span>
-              </Link>
-            );
-          })}
-        </div>
-      </BottomSheet>
     </div>
   );
 }

@@ -1,15 +1,20 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
 import {
   Check,
+  CheckSquare,
   Droplets,
   Eye,
   EyeOff,
   Flower2,
   HandHeart,
+  NotebookPen,
   Pencil,
+  Receipt,
   Sparkles,
+  StickyNote,
   Utensils,
   X,
 } from "lucide-react";
@@ -34,7 +39,9 @@ const POS_STORAGE_KEY = "shiguang_pet_pos_v1";
 const PET_SIZE = 78;
 const EDGE_MARGIN = 8;
 const TOP_SAFE = 68;
-const BOTTOM_SAFE = 148;
+const BOTTOM_SAFE = 86;
+const EDGE_HIDE_THRESHOLD = 26; // px from left/right screen edge triggers auto-hide zone
+const RADIAL_RADIUS = 104;
 
 type StoredPos = {
   side: "left" | "right";
@@ -63,6 +70,16 @@ type Particle = {
   text: string;
   dx: number;
   delayMs: number;
+};
+
+type RadialActionItem = {
+  id: string;
+  label: string;
+  icon: typeof Utensils;
+  colorClass: string;
+  href?: string;
+  onSelect?: () => void;
+  showAlertDot?: boolean;
 };
 
 const MOTION_DURATION_MS: Record<Exclude<PetMotion, "idle">, number> = {
@@ -116,9 +133,11 @@ function formatShortTime(iso: string): string {
 }
 
 export function VirtualPet() {
+  const router = useRouter();
   const { user1Name, user2Name } = useStudioUser();
   const [pet, setPet] = useState<PetPayload | null>(null);
   const [logs, setLogs] = useState<PetLogItem[]>([]);
+  const [radialOpen, setRadialOpen] = useState(false);
   const [sheetOpen, setSheetOpen] = useState(false);
 
   // Position & drag state
@@ -131,6 +150,9 @@ export function VirtualPet() {
   });
   const [isDragging, setIsDragging] = useState(false);
   const [dragTilt, setDragTilt] = useState(0);
+  const [edgeHideTarget, setEdgeHideTarget] = useState<"left" | "right" | null>(
+    null,
+  );
   const dragRef = useRef<{
     pointerId: number;
     startX: number;
@@ -225,8 +247,8 @@ export function VirtualPet() {
       const y = clampY(yRatio * vh, vh);
       const x = isHidden
         ? targetSide === "left"
-          ? -PET_SIZE + 26
-          : vw - 26
+          ? -PET_SIZE + 24
+          : vw - 24
         : targetSide === "left"
           ? EDGE_MARGIN
           : vw - PET_SIZE - EDGE_MARGIN;
@@ -238,7 +260,7 @@ export function VirtualPet() {
   const savePos = useCallback(
     (nextSide: "left" | "right", y: number, nextHidden: boolean) => {
       const vh = Math.max(window.innerHeight, 1);
-      const yRatio = Math.max(0.08, Math.min(0.85, y / vh));
+      const yRatio = Math.max(0.08, Math.min(0.88, y / vh));
       const payload: StoredPos = {
         side: nextSide,
         yRatio,
@@ -273,7 +295,7 @@ export function VirtualPet() {
 
   // Init position & load cached/live pet
   useEffect(() => {
-    let initial: StoredPos = { side: "right", yRatio: 0.62, hidden: false };
+    let initial: StoredPos = { side: "right", yRatio: 0.72, hidden: false };
     try {
       const raw = window.localStorage.getItem(POS_STORAGE_KEY);
       if (raw) {
@@ -283,7 +305,7 @@ export function VirtualPet() {
           yRatio:
             typeof parsed.yRatio === "number" && Number.isFinite(parsed.yRatio)
               ? parsed.yRatio
-              : 0.62,
+              : 0.72,
           hidden: Boolean(parsed.hidden),
         };
       }
@@ -331,6 +353,7 @@ export function VirtualPet() {
   useEffect(() => {
     if (!mounted) return;
     const onResize = () => {
+      setRadialOpen(false);
       setCoords((prev) => {
         const vh = Math.max(window.innerHeight, 1);
         return computeSnappedCoords(side, prev.y / vh, hidden);
@@ -340,9 +363,20 @@ export function VirtualPet() {
     return () => window.removeEventListener("resize", onResize);
   }, [mounted, side, hidden, computeSnappedCoords]);
 
+  // Close radial menu on Escape key
+  useEffect(() => {
+    if (!radialOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setRadialOpen(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [radialOpen]);
+
   // Idle random mini-action loop (every 4.8s - 8.8s)
   useEffect(() => {
-    if (!mounted || !pet || hidden || isDragging || sheetOpen) return;
+    if (!mounted || !pet || hidden || isDragging || sheetOpen || radialOpen)
+      return;
 
     let timer: ReturnType<typeof setTimeout>;
     const scheduleNext = () => {
@@ -380,7 +414,7 @@ export function VirtualPet() {
 
     scheduleNext();
     return () => clearTimeout(timer);
-  }, [mounted, pet, hidden, isDragging, sheetOpen, playMotion]);
+  }, [mounted, pet, hidden, isDragging, sheetOpen, radialOpen, playMotion]);
 
   const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     if (e.button !== 0 && e.pointerType === "mouse") return;
@@ -403,6 +437,7 @@ export function VirtualPet() {
     const dy = e.clientY - d.startY;
     if (!d.moved && Math.hypot(dx, dy) >= 6) {
       d.moved = true;
+      setRadialOpen(false);
       setIsDragging(true);
       setMotion("idle");
       if (Math.random() < 0.45) {
@@ -417,15 +452,26 @@ export function VirtualPet() {
     if (d.moved) {
       const vx = e.clientX - d.lastX;
       d.lastX = e.clientX;
-      // Tilt gently opposite to horizontal motion for lively physics feel
       const nextTilt = Math.max(-22, Math.min(22, -vx * 1.35));
       setDragTilt((prev) => prev * 0.55 + nextTilt * 0.45);
 
       const vw = window.innerWidth;
       const vh = window.innerHeight;
-      const nx = Math.max(-16, Math.min(vw - PET_SIZE + 16, d.origX + dx));
+      const nx = Math.max(-36, Math.min(vw - PET_SIZE + 36, d.origX + dx));
       const ny = clampY(d.origY + dy, vh);
       setCoords({ x: nx, y: ny });
+
+      // Detect edge hide zone (pointer near screen edge or pet pushed past border)
+      if (e.clientX <= EDGE_HIDE_THRESHOLD || nx <= -10) {
+        setEdgeHideTarget("left");
+      } else if (
+        e.clientX >= vw - EDGE_HIDE_THRESHOLD ||
+        nx >= vw - PET_SIZE + 10
+      ) {
+        setEdgeHideTarget("right");
+      } else {
+        setEdgeHideTarget(null);
+      }
     }
   };
 
@@ -438,6 +484,8 @@ export function VirtualPet() {
     }
 
     setDragTilt(0);
+    const hideZone = edgeHideTarget;
+    setEdgeHideTarget(null);
 
     if (!d.moved) {
       setIsDragging(false);
@@ -461,26 +509,43 @@ export function VirtualPet() {
         return;
       }
 
-      playMotion("bounce", ["💙"]);
-      setFeedback(null);
-      setSheetOpen(true);
-      fetchPet();
+      // Toggle circular radial quick-action menu around the pet
+      setRadialOpen((prev) => {
+        const next = !prev;
+        if (next) {
+          setSpeech(null);
+          playMotion("bounce", ["✨"]);
+        }
+        return next;
+      });
       return;
     }
 
     setIsDragging(false);
     const vw = window.innerWidth;
     const vh = window.innerHeight;
+    const snappedY = clampY(coords.y, vh);
+
+    if (hideZone) {
+      const tuckedX = hideZone === "left" ? -PET_SIZE + 24 : vw - 24;
+      setSide(hideZone);
+      setHidden(true);
+      setRadialOpen(false);
+      setSpeech(null);
+      setCoords({ x: tuckedX, y: snappedY });
+      savePos(hideZone, snappedY, true);
+      emitParticles(["💤"]);
+      return;
+    }
+
     const centerX = coords.x + PET_SIZE / 2;
     const nextSide: "left" | "right" = centerX < vw / 2 ? "left" : "right";
-    const snappedY = clampY(coords.y, vh);
-    const nextHidden = false;
     const snappedX =
       nextSide === "left" ? EDGE_MARGIN : vw - PET_SIZE - EDGE_MARGIN;
     setSide(nextSide);
-    setHidden(nextHidden);
+    setHidden(false);
     setCoords({ x: snappedX, y: snappedY });
-    savePos(nextSide, snappedY, nextHidden);
+    savePos(nextSide, snappedY, false);
     playMotion("bounce", ["✨"]);
     if (pet) {
       showSpeech(
@@ -500,6 +565,7 @@ export function VirtualPet() {
     const vh = Math.max(window.innerHeight, 1);
     const nextCoords = computeSnappedCoords(side, coords.y / vh, nextHidden);
     setHidden(nextHidden);
+    setRadialOpen(false);
     setCoords(nextCoords);
     savePos(side, nextCoords.y, nextHidden);
     if (nextHidden) {
@@ -652,89 +718,306 @@ export function VirtualPet() {
         ? "animate-pet-float"
         : "animate-pet-droop";
 
+  // 6 circular radial buttons (Pet detail + 5 quick-capture actions replacing '+')
+  const radialItems: RadialActionItem[] = [
+    {
+      id: "pet-panel",
+      label: "花宝",
+      icon: Sparkles,
+      colorClass:
+        "bg-sky-500 text-white border-sky-400/80 shadow-sky-500/25",
+      showAlertDot: Boolean(moodMeta.dot),
+      onSelect: () => {
+        setRadialOpen(false);
+        setFeedback(null);
+        setSheetOpen(true);
+        fetchPet();
+      },
+    },
+    {
+      id: "meal",
+      label: "写食记",
+      icon: Utensils,
+      colorClass:
+        "bg-surface/95 text-orange-500 border-orange-200/80 dark:border-orange-500/30",
+      href: "/studio/weight?tab=meals&action=new-meal",
+    },
+    {
+      id: "memo",
+      label: "记备忘",
+      icon: StickyNote,
+      colorClass:
+        "bg-surface/95 text-amber-500 border-amber-200/80 dark:border-amber-500/30",
+      href: "/studio/memos?action=new",
+    },
+    {
+      id: "expense",
+      label: "记一笔",
+      icon: Receipt,
+      colorClass:
+        "bg-surface/95 text-emerald-600 dark:text-emerald-400 border-emerald-200/80 dark:border-emerald-500/30",
+      href: "/studio/renovation?tab=budget&action=new",
+    },
+    {
+      id: "diary",
+      label: "日记",
+      icon: NotebookPen,
+      colorClass:
+        "bg-surface/95 text-blue-600 dark:text-blue-400 border-blue-200/80 dark:border-blue-500/30",
+      href: "/studio/renovation?action=new-diary",
+    },
+    {
+      id: "todo",
+      label: "待办",
+      icon: CheckSquare,
+      colorClass:
+        "bg-surface/95 text-violet-600 dark:text-violet-400 border-violet-200/80 dark:border-violet-500/30",
+      href: "/studio/year?action=today",
+    },
+  ];
+
+  // Calculate smart non-clipping semicircle arc around the pet
+  const vh = typeof window !== "undefined" ? window.innerHeight : 800;
+  const openShiftX = radialOpen ? (side === "right" ? -14 : 14) : 0;
+  const petRenderX = coords.x + openShiftX;
+  const petCenterY = coords.y + PET_SIZE / 2;
+
+  const computeRadialOffset = (index: number, total: number) => {
+    let startDeg: number;
+    let endDeg: number;
+    const nearTop = petCenterY < 165;
+    const nearBottom = petCenterY > vh - 185;
+
+    if (side === "right") {
+      // Fan out to the left of the pet (180° is straight left; 270° is up; 90° is down)
+      if (nearTop) {
+        startDeg = 220;
+        endDeg = 82;
+      } else if (nearBottom) {
+        startDeg = 276;
+        endDeg = 138;
+      } else {
+        startDeg = 258;
+        endDeg = 102;
+      }
+    } else {
+      // Fan out to the right of the pet (0° is straight right; -90° is up; +90° is down)
+      if (nearTop) {
+        startDeg = -40;
+        endDeg = 98;
+      } else if (nearBottom) {
+        startDeg = -96;
+        endDeg = 42;
+      } else {
+        startDeg = -78;
+        endDeg = 78;
+      }
+    }
+
+    const step = total > 1 ? (endDeg - startDeg) / (total - 1) : 0;
+    const deg = startDeg + step * index;
+    const rad = (deg * Math.PI) / 180;
+    return {
+      dx: Math.round(Math.cos(rad) * RADIAL_RADIUS),
+      dy: Math.round(Math.sin(rad) * RADIAL_RADIUS),
+    };
+  };
+
   return (
     <>
-      {/* Draggable floating 2D pet */}
+      {/* Edge-hide visual drop zone while dragging near left/right edge */}
+      {isDragging && (
+        <>
+          <div
+            aria-hidden="true"
+            className={`pointer-events-none fixed inset-y-16 left-0 z-30 flex w-7 items-center justify-center rounded-r-2xl border-y border-r transition-all duration-200 ${
+              edgeHideTarget === "left"
+                ? "w-10 border-sky-400/70 bg-sky-500/25 opacity-100 backdrop-blur-sm"
+                : "border-hairline/40 bg-subtle/30 opacity-45"
+            }`}
+          >
+            {edgeHideTarget === "left" && (
+              <span className="[writing-mode:vertical-rl] text-[11px] font-medium tracking-widest text-sky-700 dark:text-sky-200">
+                松手隐藏
+              </span>
+            )}
+          </div>
+          <div
+            aria-hidden="true"
+            className={`pointer-events-none fixed inset-y-16 right-0 z-30 flex w-7 items-center justify-center rounded-l-2xl border-y border-l transition-all duration-200 ${
+              edgeHideTarget === "right"
+                ? "w-10 border-sky-400/70 bg-sky-500/25 opacity-100 backdrop-blur-sm"
+                : "border-hairline/40 bg-subtle/30 opacity-45"
+            }`}
+          >
+            {edgeHideTarget === "right" && (
+              <span className="[writing-mode:vertical-rl] text-[11px] font-medium tracking-widest text-sky-700 dark:text-sky-200">
+                松手隐藏
+              </span>
+            )}
+          </div>
+        </>
+      )}
+
+      {/* Subtle backdrop to dismiss radial menu */}
+      {radialOpen && (
+        <div
+          aria-hidden="true"
+          onClick={() => setRadialOpen(false)}
+          className="fixed inset-0 z-30 bg-black/15 backdrop-blur-[1px] transition-opacity duration-200 dark:bg-black/30"
+        />
+      )}
+
+      {/* Draggable floating 2D pet + Radial Circular Menu */}
       <div
-        role="button"
-        tabIndex={0}
-        aria-label={`${pet.name}，点击查看状态，可拖动`}
-        onPointerDown={handlePointerDown}
-        onPointerMove={handlePointerMove}
-        onPointerUp={handlePointerUp}
-        onPointerCancel={handlePointerUp}
-        onKeyDown={(e) => {
-          if (e.key === "Enter" || e.key === " ") {
-            e.preventDefault();
-            setSheetOpen(true);
-          }
-        }}
         style={{
-          transform: `translate3d(${coords.x}px, ${coords.y}px, 0) scale(${
-            isDragging ? 1.08 : 1
-          })`,
+          transform: `translate3d(${petRenderX}px, ${coords.y}px, 0)`,
           width: PET_SIZE,
           height: PET_SIZE,
         }}
-        className={`fixed top-0 left-0 z-40 touch-none select-none cursor-grab active:cursor-grabbing ${
+        className={`fixed top-0 left-0 z-40 ${
           isDragging
             ? ""
             : "transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]"
-        } ${hidden ? "opacity-80" : "opacity-100"}`}
+        }`}
       >
-        {/* Speech bubble */}
-        {speech && !hidden && (
-          <div
-            className={`pointer-events-none absolute -top-2 w-max max-w-[190px] -translate-y-full rounded-2xl border border-sky-200/80 bg-surface/95 px-3 py-1.5 text-[12px] leading-snug text-ink shadow-md backdrop-blur-md dark:border-sky-500/30 ${
-              side === "right" ? "right-0" : "left-0"
-            }`}
-          >
-            {speech}
+        {/* Radial circular buttons fanning around the pet */}
+        {!hidden && !isDragging && (
+          <div className="pointer-events-none absolute top-1/2 left-1/2 z-10">
+            {radialItems.map((item, idx) => {
+              const Icon = item.icon;
+              const { dx, dy } = computeRadialOffset(idx, radialItems.length);
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  tabIndex={radialOpen ? 0 : -1}
+                  aria-hidden={!radialOpen}
+                  aria-label={item.label}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    if (item.onSelect) {
+                      item.onSelect();
+                    } else if (item.href) {
+                      setRadialOpen(false);
+                      router.push(item.href);
+                    }
+                  }}
+                  style={{
+                    transform: radialOpen
+                      ? `translate(-50%, -50%) translate3d(${dx}px, ${dy}px, 0) scale(1)`
+                      : "translate(-50%, -50%) translate3d(0px, 0px, 0) scale(0.25)",
+                    opacity: radialOpen ? 1 : 0,
+                    transitionDelay: radialOpen
+                      ? `${idx * 26}ms`
+                      : `${(radialItems.length - 1 - idx) * 16}ms`,
+                  }}
+                  className={`absolute top-0 left-0 flex flex-col items-center gap-0.5 transition-[transform,opacity] duration-260 ease-[cubic-bezier(0.34,1.56,0.64,1)] ${
+                    radialOpen
+                      ? "pointer-events-auto"
+                      : "pointer-events-none"
+                  }`}
+                >
+                  <span
+                    className={`relative flex h-11 w-11 items-center justify-center rounded-full border shadow-md backdrop-blur-md transition active:scale-90 ${item.colorClass}`}
+                  >
+                    <Icon className="h-[19px] w-[19px]" />
+                    {item.showAlertDot && moodMeta.dot && (
+                      <span
+                        className={`absolute -top-0.5 -right-0.5 h-2.5 w-2.5 rounded-full ring-2 ring-surface ${moodMeta.dot}`}
+                      />
+                    )}
+                  </span>
+                  <span className="rounded-full bg-surface/90 px-1.5 py-[1px] text-[10px] font-medium leading-tight text-ink shadow-sm backdrop-blur-sm">
+                    {item.label}
+                  </span>
+                </button>
+              );
+            })}
           </div>
         )}
 
-        {/* Multi-particle burst */}
-        {particles.map((p) => (
-          <span
-            key={p.id}
-            aria-hidden="true"
-            style={
-              {
-                "--px": `${p.dx}px`,
-                animationDelay: `${p.delayMs}ms`,
-              } as React.CSSProperties
-            }
-            className="animate-pet-particle pointer-events-none absolute top-0 left-1/2 z-20 text-[16px]"
-          >
-            {p.text}
-          </span>
-        ))}
-
-        {/* Status attention dot */}
-        {moodMeta.dot && !hidden && (
-          <span
-            aria-hidden="true"
-            className={`absolute top-1 right-1 z-10 h-2.5 w-2.5 rounded-full ring-2 ring-surface ${moodMeta.dot} animate-pulse`}
-          />
-        )}
-
-        {/* Physics tilt wrapper + mini-action wrapper + live wing-flap canvas */}
+        {/* Interactive Pet Hit Area */}
         <div
-          style={{
-            transform: `rotate(${dragTilt.toFixed(1)}deg)`,
-            transition: isDragging ? "transform 80ms linear" : "transform 280ms ease-out",
+          role="button"
+          tabIndex={0}
+          aria-label={`${pet.name}，点击展开快捷操作，拖动可移动或贴边隐藏`}
+          aria-expanded={radialOpen}
+          onPointerDown={handlePointerDown}
+          onPointerMove={handlePointerMove}
+          onPointerUp={handlePointerUp}
+          onPointerCancel={handlePointerUp}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" || e.key === " ") {
+              e.preventDefault();
+              setRadialOpen((prev) => !prev);
+            }
           }}
-          className="h-full w-full"
+          style={{
+            transform: `scale(${
+              edgeHideTarget ? 0.88 : isDragging ? 1.08 : radialOpen ? 1.06 : 1
+            })`,
+          }}
+          className={`relative z-20 h-full w-full touch-none select-none cursor-grab transition-[transform,opacity] duration-200 active:cursor-grabbing ${
+            hidden ? "opacity-80" : edgeHideTarget ? "opacity-80" : "opacity-100"
+          }`}
         >
-          <div className={`h-full w-full ${activeBodyClass}`}>
-            <PetSpriteCanvas
-              src={pet.spriteUrl}
-              alt={pet.name}
-              stage={pet.stageInfo.stage}
-              mood={pet.visualMood}
-              wingMode={floatingWingMode}
-              size={PET_SIZE}
+          {/* Speech bubble */}
+          {speech && !hidden && !radialOpen && (
+            <div
+              className={`pointer-events-none absolute -top-2 w-max max-w-[190px] -translate-y-full rounded-2xl border border-sky-200/80 bg-surface/95 px-3 py-1.5 text-[12px] leading-snug text-ink shadow-md backdrop-blur-md dark:border-sky-500/30 ${
+                side === "right" ? "right-0" : "left-0"
+              }`}
+            >
+              {speech}
+            </div>
+          )}
+
+          {/* Multi-particle burst */}
+          {particles.map((p) => (
+            <span
+              key={p.id}
+              aria-hidden="true"
+              style={
+                {
+                  "--px": `${p.dx}px`,
+                  animationDelay: `${p.delayMs}ms`,
+                } as React.CSSProperties
+              }
+              className="animate-pet-particle pointer-events-none absolute top-0 left-1/2 z-20 text-[16px]"
+            >
+              {p.text}
+            </span>
+          ))}
+
+          {/* Status attention dot */}
+          {moodMeta.dot && !hidden && !radialOpen && (
+            <span
+              aria-hidden="true"
+              className={`absolute top-1 right-1 z-10 h-2.5 w-2.5 rounded-full ring-2 ring-surface ${moodMeta.dot} animate-pulse`}
             />
+          )}
+
+          {/* Physics tilt wrapper + mini-action wrapper + live wing-flap canvas */}
+          <div
+            style={{
+              transform: `rotate(${dragTilt.toFixed(1)}deg)`,
+              transition: isDragging
+                ? "transform 80ms linear"
+                : "transform 280ms ease-out",
+            }}
+            className="h-full w-full"
+          >
+            <div className={`h-full w-full ${activeBodyClass}`}>
+              <PetSpriteCanvas
+                src={pet.spriteUrl}
+                alt={pet.name}
+                stage={pet.stageInfo.stage}
+                mood={pet.visualMood}
+                wingMode={floatingWingMode}
+                size={PET_SIZE}
+              />
+            </div>
           </div>
         </div>
       </div>
