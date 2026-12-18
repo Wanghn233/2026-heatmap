@@ -5,6 +5,7 @@ import { getDb, isDatabaseConfigured } from "@/db";
 import { mediaAssets, memos } from "@/db/schema";
 import { getSessionUser, isAdminAuthenticated } from "@/lib/auth";
 import { loadInteractionsForTargets } from "@/lib/interactions";
+import { applyPetAction } from "@/lib/pet";
 import { getPublicAssetUrl } from "@/lib/r2";
 
 const createMemoSchema = z.object({
@@ -150,6 +151,11 @@ export async function POST(request: Request) {
         .set({ memoId: created.id })
         .where(inArray(mediaAssets.id, ids));
     }
+
+    await applyPetAction({
+      userId: user.userId,
+      action: "memo",
+    }).catch((err) => console.error("Pet memo hook error:", err));
 
     return NextResponse.json(
       {

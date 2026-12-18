@@ -42,6 +42,33 @@ const STATEMENTS = [
   `ALTER TABLE expenses ADD COLUMN IF NOT EXISTS payments jsonb NOT NULL DEFAULT '[]'::jsonb`,
   `ALTER TABLE media_assets ADD COLUMN IF NOT EXISTS expense_id integer`,
   `CREATE INDEX IF NOT EXISTS media_assets_expense_idx ON media_assets (expense_id)`,
+  `CREATE TABLE IF NOT EXISTS pet_state (
+    id integer PRIMARY KEY DEFAULT 1,
+    name text NOT NULL DEFAULT '风铃花宝',
+    exp integer NOT NULL DEFAULT 0,
+    hunger integer NOT NULL DEFAULT 80,
+    mood integer NOT NULL DEFAULT 80,
+    cleanliness integer NOT NULL DEFAULT 85,
+    dew integer NOT NULL DEFAULT 30,
+    low_days integer NOT NULL DEFAULT 0,
+    is_sick boolean NOT NULL DEFAULT false,
+    last_settled_date date,
+    last_interaction_at timestamp with time zone NOT NULL DEFAULT now(),
+    created_at timestamp with time zone NOT NULL DEFAULT now(),
+    updated_at timestamp with time zone NOT NULL DEFAULT now()
+  )`,
+  `CREATE TABLE IF NOT EXISTS pet_logs (
+    id serial PRIMARY KEY,
+    user_id text NOT NULL,
+    action text NOT NULL,
+    summary text NOT NULL,
+    exp_delta integer NOT NULL DEFAULT 0,
+    dew_delta integer NOT NULL DEFAULT 0,
+    log_date date NOT NULL,
+    created_at timestamp with time zone NOT NULL DEFAULT now()
+  )`,
+  `CREATE INDEX IF NOT EXISTS pet_logs_date_idx ON pet_logs (log_date, created_at)`,
+  `CREATE INDEX IF NOT EXISTS pet_logs_created_idx ON pet_logs (created_at)`,
 ];
 
 async function main() {

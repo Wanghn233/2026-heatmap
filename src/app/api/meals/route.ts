@@ -5,6 +5,7 @@ import { getDb, isDatabaseConfigured } from "@/db";
 import { meals, mediaAssets } from "@/db/schema";
 import { getSessionUser, isAdminAuthenticated } from "@/lib/auth";
 import { loadInteractionsForTargets } from "@/lib/interactions";
+import { applyPetAction } from "@/lib/pet";
 
 const createMealSchema = z.object({
   mealDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
@@ -133,6 +134,12 @@ export async function POST(request: Request) {
         .set({ mealId: created.id })
         .where(inArray(mediaAssets.id, ids));
     }
+
+    await applyPetAction({
+      userId: user.userId,
+      action: d.isShared ? "meal_shared" : "meal",
+      detail: d.note?.slice(0, 18) || undefined,
+    }).catch((err) => console.error("Pet meal hook error:", err));
 
     return NextResponse.json(
       {

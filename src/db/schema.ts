@@ -449,6 +449,54 @@ export const itemComments = pgTable(
   ],
 );
 
+// ---------------------------------------------------------------------------
+// 15. 共同养成的虚拟花宝状态表（单行共享：id = 1）
+// ---------------------------------------------------------------------------
+export const petState = pgTable("pet_state", {
+  id: integer("id").primaryKey().default(1),
+  name: text("name").notNull().default("风铃花宝"),
+  exp: integer("exp").notNull().default(0),
+  hunger: integer("hunger").notNull().default(80), // 0 - 100
+  mood: integer("mood").notNull().default(80), // 0 - 100
+  cleanliness: integer("cleanliness").notNull().default(85), // 0 - 100
+  dew: integer("dew").notNull().default(30), // 露珠币
+  lowDays: integer("low_days").notNull().default(0), // 连续低状态天数
+  isSick: boolean("is_sick").notNull().default(false),
+  lastSettledDate: date("last_settled_date"), // YYYY-MM-DD (Asia/Shanghai)
+  lastInteractionAt: timestamp("last_interaction_at", { withTimezone: true })
+    .notNull()
+    .defaultNow(),
+  createdAt: timestamp("created_at", { withTimezone: true })
+    .notNull()
+    .defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true })
+    .notNull()
+    .defaultNow(),
+});
+
+// ---------------------------------------------------------------------------
+// 16. 虚拟花宝照料与互动日志表
+// ---------------------------------------------------------------------------
+export const petLogs = pgTable(
+  "pet_logs",
+  {
+    id: serial("id").primaryKey(),
+    userId: text("user_id").notNull(), // 'user1' | 'user2' | 'system'
+    action: text("action").notNull(), // 'meal' | 'meal_shared' | 'memo' | 'diary' | 'expense' | 'pat' | 'clean' | 'feed_dew' | 'cure_lotus' | 'decay' | 'rename'
+    summary: text("summary").notNull(),
+    expDelta: integer("exp_delta").notNull().default(0),
+    dewDelta: integer("dew_delta").notNull().default(0),
+    logDate: date("log_date").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    index("pet_logs_date_idx").on(table.logDate, table.createdAt),
+    index("pet_logs_created_idx").on(table.createdAt),
+  ],
+);
+
 // Export inferred types
 export type Stage = typeof stages.$inferSelect;
 export type NewStage = typeof stages.$inferInsert;
@@ -465,3 +513,5 @@ export type WeightRecord = typeof weightRecords.$inferSelect;
 export type Meal = typeof meals.$inferSelect;
 export type ItemReaction = typeof itemReactions.$inferSelect;
 export type ItemComment = typeof itemComments.$inferSelect;
+export type PetState = typeof petState.$inferSelect;
+export type PetLog = typeof petLogs.$inferSelect;

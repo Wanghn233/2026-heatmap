@@ -4,6 +4,7 @@ import { z } from "zod";
 import { getDb, isDatabaseConfigured } from "@/db";
 import { diaryEntries, mediaAssets, rooms, stages } from "@/db/schema";
 import { getSessionUser, isAdminAuthenticated } from "@/lib/auth";
+import { applyPetAction } from "@/lib/pet";
 import { getPublicAssetUrl } from "@/lib/r2";
 
 const createDiarySchema = z.object({
@@ -157,6 +158,11 @@ export async function POST(request: Request) {
         })
         .where(inArray(mediaAssets.id, d.mediaIds));
     }
+
+    await applyPetAction({
+      userId: user.userId,
+      action: "diary",
+    }).catch((err) => console.error("Pet diary hook error:", err));
 
     return NextResponse.json({ diary: created }, { status: 201 });
   } catch (error) {

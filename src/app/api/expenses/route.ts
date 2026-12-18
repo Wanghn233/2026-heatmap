@@ -7,7 +7,8 @@ import {
   mediaAssets,
   type ExpensePaymentStage,
 } from "@/db/schema";
-import { isAdminAuthenticated } from "@/lib/auth";
+import { getSessionUser, isAdminAuthenticated } from "@/lib/auth";
+import { applyPetAction } from "@/lib/pet";
 import { getPublicAssetUrl } from "@/lib/r2";
 
 const paymentStageSchema = z.object({
@@ -146,7 +147,8 @@ export async function GET() {
 }
 
 export async function POST(request: Request) {
-  if (!(await isAdminAuthenticated())) {
+  const user = await getSessionUser();
+  if (!user) {
     return NextResponse.json({ error: "未登录" }, { status: 401 });
   }
   if (!isDatabaseConfigured()) {
@@ -200,6 +202,11 @@ export async function POST(request: Request) {
         .set({ expenseId: created.id })
         .where(inArray(mediaAssets.id, ids));
     }
+
+    await applyPetAction({
+      userId: user.userId,
+      action: "expense",
+    }).catch((err) => console.error("Pet expense hook error:", err));
 
     return NextResponse.json(
       {

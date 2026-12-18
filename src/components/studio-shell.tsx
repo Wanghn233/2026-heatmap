@@ -18,6 +18,7 @@ import {
   Wrench,
 } from "lucide-react";
 import { BottomSheet } from "@/components/bottom-sheet";
+import { VirtualPet } from "@/components/virtual-pet";
 import {
   clearAllLocalCaches,
   clearServiceWorkerPrivateCaches,
@@ -292,6 +293,9 @@ export function StudioShell({
           })}
         </div>
       </nav>
+
+      {/* Draggable 2D Co-Raised Virtual Pet */}
+      <VirtualPet />
 
       {/* Quick capture Bottom Sheet */}
       <BottomSheet
