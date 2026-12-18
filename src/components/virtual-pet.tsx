@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import {
   Check,
   CheckSquare,
+  ChevronDown,
   Droplets,
   Eye,
   EyeOff,
@@ -13,6 +14,8 @@ import {
   NotebookPen,
   Pencil,
   Receipt,
+  RotateCcw,
+  SlidersHorizontal,
   Sparkles,
   StickyNote,
   Utensils,
@@ -33,7 +36,9 @@ import {
   PET_STAGE_DEFS,
   pickPetSpeech,
   type PetLogItem,
+  type PetMood,
   type PetPayload,
+  type PetStageNum,
 } from "@/lib/pet-shared";
 
 const POS_STORAGE_KEY = "shiguang_pet_pos_v1";
@@ -184,6 +189,15 @@ export function VirtualPet() {
   const [nameInput, setNameInput] = useState("");
   const [savingName, setSavingName] = useState(false);
 
+  // Developer preview menu state (client-only, zero DB mutation)
+  const [devOpen, setDevOpen] = useState(false);
+  const [devStage, setDevStage] = useState<PetStageNum | null>(null);
+  const [devMood, setDevMood] = useState<PetMood | null>(null);
+  const [devExprOverride, setDevExprOverride] = useState<PetExpression | null>(
+    null,
+  );
+  const devExprTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
   const showSpeech = useCallback((text: string, durationMs = 4200) => {
     setSpeech(text);
     if (speechTimerRef.current) clearTimeout(speechTimerRef.current);
@@ -240,6 +254,35 @@ export function VirtualPet() {
       setSheetMotion("idle");
     }, MOTION_DURATION_MS[next]);
   }, []);
+
+  const triggerDevExpr = useCallback(
+    (expr: PetExpression, durationMs = 1350) => {
+      setDevExprOverride(expr);
+      if (devExprTimerRef.current) clearTimeout(devExprTimerRef.current);
+      devExprTimerRef.current = setTimeout(() => {
+        setDevExprOverride(null);
+      }, durationMs);
+    },
+    [],
+  );
+
+  const triggerDevAction = useCallback(
+    (
+      next: Exclude<PetMotion, "idle">,
+      emojis?: string[],
+      exprOverride?: PetExpression,
+    ) => {
+      if (exprOverride) {
+        triggerDevExpr(exprOverride, MOTION_DURATION_MS[next] + 400);
+      } else {
+        if (devExprTimerRef.current) clearTimeout(devExprTimerRef.current);
+        setDevExprOverride(null);
+      }
+      playMotion(next, emojis);
+      playSheetMotion(next);
+    },
+    [playMotion, playSheetMotion, triggerDevExpr],
+  );
 
   const computeSnappedCoords = useCallback(
     (targetSide: "left" | "right", yRatio: number, isHidden: boolean) => {
@@ -346,6 +389,7 @@ export function VirtualPet() {
       if (motionTimerRef.current) clearTimeout(motionTimerRef.current);
       if (sheetMotionTimerRef.current)
         clearTimeout(sheetMotionTimerRef.current);
+      if (devExprTimerRef.current) clearTimeout(devExprTimerRef.current);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -379,14 +423,15 @@ export function VirtualPet() {
     if (!mounted || !pet || hidden || isDragging || sheetOpen || radialOpen)
       return;
 
+    const activeMood = devMood ?? pet.visualMood;
     let timer: ReturnType<typeof setTimeout>;
     const scheduleNext = () => {
       const waitMs = 4800 + Math.random() * 4000;
       timer = setTimeout(() => {
         if (document.visibilityState === "visible") {
-          if (pet.visualMood === "sick") {
+          if (activeMood === "sick") {
             playMotion("shiver", ["💫"]);
-          } else if (pet.visualMood === "hungry") {
+          } else if (activeMood === "hungry") {
             if (Math.random() < 0.6) {
               playMotion("shiver", ["🍽️"]);
             } else {
@@ -415,7 +460,16 @@ export function VirtualPet() {
 
     scheduleNext();
     return () => clearTimeout(timer);
-  }, [mounted, pet, hidden, isDragging, sheetOpen, radialOpen, playMotion]);
+  }, [
+    mounted,
+    pet,
+    devMood,
+    hidden,
+    isDragging,
+    sheetOpen,
+    radialOpen,
+    playMotion,
+  ]);
 
   const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     if (e.button !== 0 && e.pointerType === "mouse") return;
@@ -497,11 +551,13 @@ export function VirtualPet() {
         savePos(side, nextCoords.y, false);
         playMotion("hop", ["✨", "💙"]);
         if (pet) {
+          const effectiveMood = devMood ?? pet.visualMood;
+          const effectiveStage = devStage ?? pet.stageInfo.stage;
           showSpeech(
             pickPetSpeech(
-              pet.visualMood,
-              pet.stageInfo.stage,
-              pet.hunger,
+              effectiveMood,
+              effectiveStage,
+              effectiveMood === "hungry" ? 20 : pet.hunger,
               pet.cleanliness,
             ),
           );
@@ -547,11 +603,13 @@ export function VirtualPet() {
     savePos(nextSide, snappedY, false);
     playMotion("bounce", ["✨"]);
     if (pet) {
+      const effectiveMood = devMood ?? pet.visualMood;
+      const effectiveStage = devStage ?? pet.stageInfo.stage;
       showSpeech(
         pickPetSpeech(
-          pet.visualMood,
-          pet.stageInfo.stage,
-          pet.hunger,
+          effectiveMood,
+          effectiveStage,
+          effectiveMood === "hungry" ? 20 : pet.hunger,
           pet.cleanliness,
         ),
         3200,
@@ -660,16 +718,27 @@ export function VirtualPet() {
   const patLeft = Math.max(0, PET_DAILY_LIMITS.pat - pet.todayCounts.pat);
   const cleanLeft = Math.max(0, PET_DAILY_LIMITS.clean - pet.todayCounts.clean);
 
+  // Effective display values (dev preview overrides real state client-side only)
+  const displayStage: PetStageNum = devStage ?? pet.stageInfo.stage;
+  const displayMood: PetMood = devMood ?? pet.visualMood;
+  const displaySpriteUrl = getPetSpriteUrl(displayStage, displayMood);
+  const displayStageDef =
+    PET_STAGE_DEFS.find((d) => d.stage === displayStage) ?? pet.stageInfo;
+  const isPreviewing = devStage !== null || devMood !== null;
+
   const moodMeta =
-    pet.visualMood === "sick"
+    displayMood === "sick"
       ? {
           label: "有点虚弱",
           textClass: "text-warn",
           hasAlert: true,
         }
-      : pet.visualMood === "hungry"
+      : displayMood === "hungry"
         ? {
-            label: pet.hunger < 40 ? "肚子饿啦" : "想被照顾",
+            label:
+              devMood === "hungry" || pet.hunger < 40
+                ? "肚子饿啦"
+                : "想被照顾",
             textClass: "text-warn",
             hasAlert: true,
           }
@@ -693,8 +762,8 @@ export function VirtualPet() {
     ) {
       return "excited";
     }
-    if (pet.visualMood === "sick") return "sick";
-    if (pet.visualMood === "hungry" || activeMotion === "doze") return "tired";
+    if (displayMood === "sick") return "sick";
+    if (displayMood === "hungry" || activeMotion === "doze") return "tired";
     return "idle";
   };
 
@@ -702,6 +771,7 @@ export function VirtualPet() {
     activeMotion: PetMotion,
     dragging: boolean,
   ): PetExpression => {
+    if (devExprOverride) return devExprOverride;
     if (dragging) return "surprised";
     if (activeMotion === "doze") return "sleep";
     if (activeMotion === "wiggle") return "squint";
@@ -730,14 +800,14 @@ export function VirtualPet() {
       ? MOTION_CLASS[motion]
       : isDragging
         ? ""
-        : pet.visualMood === "normal"
+        : displayMood === "normal"
           ? "animate-pet-float"
           : "animate-pet-droop";
 
   const sheetBodyClass =
     sheetMotion !== "idle"
       ? MOTION_CLASS[sheetMotion]
-      : pet.visualMood === "normal"
+      : displayMood === "normal"
         ? "animate-pet-float"
         : "animate-pet-droop";
 
@@ -1015,10 +1085,10 @@ export function VirtualPet() {
           >
             <div className={`h-full w-full ${activeBodyClass}`}>
               <PetSpriteCanvas
-                src={pet.spriteUrl}
+                src={displaySpriteUrl}
                 alt={pet.name}
-                stage={pet.stageInfo.stage}
-                mood={pet.visualMood}
+                stage={displayStage}
+                mood={displayMood}
                 wingMode={floatingWingMode}
                 expression={floatingExpression}
                 size={PET_SIZE}
@@ -1057,10 +1127,10 @@ export function VirtualPet() {
             >
               <div className={sheetBodyClass}>
                 <PetSpriteCanvas
-                  src={pet.spriteUrl}
+                  src={displaySpriteUrl}
                   alt={pet.name}
-                  stage={pet.stageInfo.stage}
-                  mood={pet.visualMood}
+                  stage={displayStage}
+                  mood={displayMood}
                   wingMode={sheetWingMode}
                   expression={sheetExpression}
                   size={92}
@@ -1123,7 +1193,7 @@ export function VirtualPet() {
               {/* Plain typographic metadata line (no colorful badge clutter) */}
               <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-[13px] tabular-nums">
                 <span className="font-medium text-accent">
-                  Lv.{pet.stageInfo.stage} {pet.stageInfo.label}
+                  Lv.{displayStage} {displayStageDef.label}
                 </span>
                 <span className="text-hairline">/</span>
                 <span className={moodMeta.textClass}>{moodMeta.label}</span>
@@ -1132,6 +1202,11 @@ export function VirtualPet() {
                   <Droplets className="h-3.5 w-3.5 text-accent" />
                   {pet.dew} 露珠
                 </span>
+                {isPreviewing && (
+                  <span className="rounded bg-accent-soft px-1.5 py-0.5 text-[11px] font-medium text-accent">
+                    预览中
+                  </span>
+                )}
               </div>
 
               {/* EXP Progress */}
@@ -1251,8 +1326,8 @@ export function VirtualPet() {
             </div>
             <div className="grid grid-cols-4 gap-2">
               {PET_STAGE_DEFS.map((def) => {
-                const unlocked = pet.stageInfo.stage >= def.stage;
-                const isCurrent = pet.stageInfo.stage === def.stage;
+                const unlocked = displayStage >= def.stage;
+                const isCurrent = displayStage === def.stage;
                 return (
                   <div
                     key={def.stage}
@@ -1335,6 +1410,225 @@ export function VirtualPet() {
               </>
             )}
           </button>
+
+          {/* Collapsible Developer Preview Menu (client-only, zero DB mutation) */}
+          <div className="border-t border-hairline pt-3">
+            <button
+              type="button"
+              onClick={() => setDevOpen((prev) => !prev)}
+              aria-expanded={devOpen}
+              className="flex w-full items-center justify-between rounded-lg px-2 py-2 text-[13px] font-medium text-muted transition-colors duration-150 hover:bg-subtle hover:text-ink"
+            >
+              <span className="inline-flex items-center gap-2">
+                <SlidersHorizontal className="h-3.5 w-3.5" />
+                <span>开发调试</span>
+                {isPreviewing && (
+                  <span className="rounded bg-accent-soft px-1.5 py-0.5 text-[11px] font-medium text-accent">
+                    预览中
+                  </span>
+                )}
+              </span>
+              <ChevronDown
+                className={`h-4 w-4 transition-transform duration-200 ${devOpen ? "rotate-180" : ""}`}
+              />
+            </button>
+
+            {devOpen && (
+              <div className="mt-2 space-y-3.5 rounded-lg border border-hairline bg-subtle/45 p-3">
+                {/* Stage selector */}
+                <div className="space-y-1.5">
+                  <div className="text-[12px] font-medium text-muted">
+                    成长阶段（仅本地预览）
+                  </div>
+                  <div className="grid grid-cols-5 gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => setDevStage(null)}
+                      className={`rounded-md border px-1.5 py-1.5 text-[12px] font-medium transition-colors duration-150 ${
+                        devStage === null
+                          ? "border-accent bg-accent text-white"
+                          : "border-hairline bg-surface text-ink hover:bg-subtle"
+                      }`}
+                    >
+                      真实
+                    </button>
+                    {PET_STAGE_DEFS.map((def) => (
+                      <button
+                        key={def.stage}
+                        type="button"
+                        onClick={() => setDevStage(def.stage)}
+                        className={`rounded-md border px-1.5 py-1.5 text-[12px] font-medium tabular-nums transition-colors duration-150 ${
+                          devStage === def.stage
+                            ? "border-accent bg-accent text-white"
+                            : "border-hairline bg-surface text-ink hover:bg-subtle"
+                        }`}
+                      >
+                        Lv.{def.stage}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Mood selector */}
+                <div className="space-y-1.5">
+                  <div className="text-[12px] font-medium text-muted">
+                    情绪状态
+                  </div>
+                  <div className="grid grid-cols-4 gap-1.5">
+                    {(
+                      [
+                        { value: null, label: "真实" },
+                        { value: "normal", label: "元气" },
+                        { value: "hungry", label: "饥饿" },
+                        { value: "sick", label: "虚弱" },
+                      ] as const
+                    ).map((opt) => (
+                      <button
+                        key={opt.label}
+                        type="button"
+                        onClick={() => setDevMood(opt.value)}
+                        className={`rounded-md border px-2 py-1.5 text-[12px] font-medium transition-colors duration-150 ${
+                          devMood === opt.value
+                            ? "border-accent bg-accent text-white"
+                            : "border-hairline bg-surface text-ink hover:bg-subtle"
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Actions & Facial Expressions */}
+                <div className="space-y-1.5">
+                  <div className="text-[12px] font-medium text-muted">
+                    动作与表情
+                  </div>
+                  <div className="grid grid-cols-3 gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        triggerDevAction("flap_burst", ["✨", "🌟"])
+                      }
+                      className="rounded-md border border-hairline bg-surface px-2 py-1.5 text-[12px] font-medium text-ink transition-colors duration-150 hover:bg-subtle active:scale-97"
+                    >
+                      振翅 · 开心
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => triggerDevAction("hop", ["♪"])}
+                      className="rounded-md border border-hairline bg-surface px-2 py-1.5 text-[12px] font-medium text-ink transition-colors duration-150 hover:bg-subtle active:scale-97"
+                    >
+                      连跳 · 开心
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => triggerDevAction("twirl", ["✨", "💙"])}
+                      className="rounded-md border border-hairline bg-surface px-2 py-1.5 text-[12px] font-medium text-ink transition-colors duration-150 hover:bg-subtle active:scale-97"
+                    >
+                      转圈 · 开心
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => triggerDevAction("tilt", ["💙"])}
+                      className="rounded-md border border-hairline bg-surface px-2 py-1.5 text-[12px] font-medium text-ink transition-colors duration-150 hover:bg-subtle active:scale-97"
+                    >
+                      歪头 · 默认
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => triggerDevAction("wiggle", ["💕"])}
+                      className="rounded-md border border-hairline bg-surface px-2 py-1.5 text-[12px] font-medium text-ink transition-colors duration-150 hover:bg-subtle active:scale-97"
+                    >
+                      撒娇 · 眯眼
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => triggerDevAction("doze", ["zZz"])}
+                      className="rounded-md border border-hairline bg-surface px-2 py-1.5 text-[12px] font-medium text-ink transition-colors duration-150 hover:bg-subtle active:scale-97"
+                    >
+                      打盹 · 闭眼
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => triggerDevAction("shiver", ["💫"])}
+                      className="rounded-md border border-hairline bg-surface px-2 py-1.5 text-[12px] font-medium text-ink transition-colors duration-150 hover:bg-subtle active:scale-97"
+                    >
+                      发抖 · 眩晕
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => triggerDevExpr("blink", 600)}
+                      className="rounded-md border border-hairline bg-surface px-2 py-1.5 text-[12px] font-medium text-ink transition-colors duration-150 hover:bg-subtle active:scale-97"
+                    >
+                      眨眼测试
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        triggerDevAction("bounce", ["❗"], "surprised")
+                      }
+                      className="rounded-md border border-hairline bg-surface px-2 py-1.5 text-[12px] font-medium text-ink transition-colors duration-150 hover:bg-subtle active:scale-97"
+                    >
+                      惊讶 · 瞪眼
+                    </button>
+                  </div>
+                </div>
+
+                {/* Mode shortcuts */}
+                <div className="space-y-1.5">
+                  <div className="text-[12px] font-medium text-muted">
+                    显示模式
+                  </div>
+                  <div className="grid grid-cols-2 gap-1.5">
+                    <button
+                      type="button"
+                      onClick={toggleHide}
+                      className="rounded-md border border-hairline bg-surface px-2.5 py-1.5 text-[12px] font-medium text-ink transition-colors duration-150 hover:bg-subtle active:scale-97"
+                    >
+                      {hidden ? "恢复展开显示" : "切换贴边探头"}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSheetOpen(false);
+                        if (hidden) {
+                          const vh = Math.max(window.innerHeight, 1);
+                          const nextCoords = computeSnappedCoords(
+                            side,
+                            coords.y / vh,
+                            false,
+                          );
+                          setHidden(false);
+                          setCoords(nextCoords);
+                          savePos(side, nextCoords.y, false);
+                        }
+                        setRadialOpen(true);
+                      }}
+                      className="rounded-md border border-hairline bg-surface px-2.5 py-1.5 text-[12px] font-medium text-ink transition-colors duration-150 hover:bg-subtle active:scale-97"
+                    >
+                      展开环形菜单
+                    </button>
+                  </div>
+                </div>
+
+                {isPreviewing && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setDevStage(null);
+                      setDevMood(null);
+                      setDevExprOverride(null);
+                    }}
+                    className="flex w-full items-center justify-center gap-1.5 rounded-md border border-hairline bg-surface py-1.5 text-[12px] font-medium text-accent transition-colors duration-150 hover:bg-accent-soft"
+                  >
+                    <RotateCcw className="h-3.5 w-3.5" />
+                    <span>恢复真实状态</span>
+                  </button>
+                )}
+              </div>
+            )}
+          </div>
         </div>
       </BottomSheet>
     </>
