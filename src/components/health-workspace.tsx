@@ -36,6 +36,7 @@ export type MealRecordItem = {
   locationLat?: number | null;
   locationLng?: number | null;
   isShared: boolean;
+  createdAt?: string | null;
   images: { id: number; url: string }[];
   reactions?: ReactionItem[];
   comments?: CommentItem[];
@@ -64,6 +65,13 @@ const MEAL_TYPE_LABELS: Record<string, string> = {
   lunch: "午餐",
   dinner: "晚餐",
   snack: "加餐",
+};
+
+const MEAL_TYPE_ORDER: Record<string, number> = {
+  breakfast: 0,
+  lunch: 1,
+  dinner: 2,
+  snack: 3,
 };
 
 const WEIGHT_USER_PROFILES = {
@@ -277,7 +285,22 @@ export function HealthWorkspace({
       list.push(m);
       map.set(m.mealDate, list);
     }
-    return Array.from(map.entries());
+    return Array.from(map.entries())
+      .sort(([dateA], [dateB]) => dateB.localeCompare(dateA))
+      .map(([date, list]) => {
+        const sorted = [...list].sort((a, b) => {
+          const orderA = MEAL_TYPE_ORDER[a.mealType] ?? 99;
+          const orderB = MEAL_TYPE_ORDER[b.mealType] ?? 99;
+          if (orderA !== orderB) return orderA - orderB;
+          const timeA = a.createdAt ? Date.parse(a.createdAt) : Number.NaN;
+          const timeB = b.createdAt ? Date.parse(b.createdAt) : Number.NaN;
+          if (Number.isFinite(timeA) && Number.isFinite(timeB) && timeA !== timeB) {
+            return timeA - timeB;
+          }
+          return a.id - b.id;
+        });
+        return [date, sorted] as [string, MealRecordItem[]];
+      });
   }, [filteredMeals]);
 
   const handleSaveMeal = async (e: React.FormEvent) => {
