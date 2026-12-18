@@ -40,7 +40,7 @@ const PET_SIZE = 78;
 const EDGE_MARGIN = 8;
 const TOP_SAFE = 68;
 const BOTTOM_SAFE = 86;
-const EDGE_HIDE_THRESHOLD = 26; // px from left/right screen edge triggers auto-hide zone
+const EDGE_HIDE_THRESHOLD = 26;
 const RADIAL_RADIUS = 104;
 
 type StoredPos = {
@@ -76,7 +76,7 @@ type RadialActionItem = {
   id: string;
   label: string;
   icon: typeof Utensils;
-  colorClass: string;
+  primary?: boolean;
   href?: string;
   onSelect?: () => void;
   showAlertDot?: boolean;
@@ -461,7 +461,6 @@ export function VirtualPet() {
       const ny = clampY(d.origY + dy, vh);
       setCoords({ x: nx, y: ny });
 
-      // Detect edge hide zone (pointer near screen edge or pet pushed past border)
       if (e.clientX <= EDGE_HIDE_THRESHOLD || nx <= -10) {
         setEdgeHideTarget("left");
       } else if (
@@ -509,7 +508,6 @@ export function VirtualPet() {
         return;
       }
 
-      // Toggle circular radial quick-action menu around the pet
       setRadialOpen((prev) => {
         const next = !prev;
         if (next) {
@@ -665,19 +663,19 @@ export function VirtualPet() {
     pet.visualMood === "sick"
       ? {
           label: "有点虚弱",
-          badge: "bg-rose-500/15 text-rose-600 dark:text-rose-300",
-          dot: "bg-rose-500",
+          textClass: "text-warn",
+          hasAlert: true,
         }
       : pet.visualMood === "hungry"
         ? {
             label: pet.hunger < 40 ? "肚子饿啦" : "想被照顾",
-            badge: "bg-amber-500/15 text-amber-600 dark:text-amber-300",
-            dot: "bg-amber-500",
+            textClass: "text-warn",
+            hasAlert: true,
           }
         : {
             label: "元气满满",
-            badge: "bg-sky-500/15 text-sky-600 dark:text-sky-300",
-            dot: null,
+            textClass: "text-muted",
+            hasAlert: false,
           };
 
   const resolveWingMode = (
@@ -718,15 +716,14 @@ export function VirtualPet() {
         ? "animate-pet-float"
         : "animate-pet-droop";
 
-  // 6 circular radial buttons (Pet detail + 5 quick-capture actions replacing '+')
+  // 6 circular radial buttons using the app's unified monochrome + single accent palette
   const radialItems: RadialActionItem[] = [
     {
       id: "pet-panel",
       label: "花宝",
       icon: Sparkles,
-      colorClass:
-        "bg-sky-500 text-white border-sky-400/80 shadow-sky-500/25",
-      showAlertDot: Boolean(moodMeta.dot),
+      primary: true,
+      showAlertDot: moodMeta.hasAlert,
       onSelect: () => {
         setRadialOpen(false);
         setFeedback(null);
@@ -738,45 +735,34 @@ export function VirtualPet() {
       id: "meal",
       label: "写食记",
       icon: Utensils,
-      colorClass:
-        "bg-surface/95 text-orange-500 border-orange-200/80 dark:border-orange-500/30",
       href: "/studio/weight?tab=meals&action=new-meal",
     },
     {
       id: "memo",
       label: "记备忘",
       icon: StickyNote,
-      colorClass:
-        "bg-surface/95 text-amber-500 border-amber-200/80 dark:border-amber-500/30",
       href: "/studio/memos?action=new",
     },
     {
       id: "expense",
       label: "记一笔",
       icon: Receipt,
-      colorClass:
-        "bg-surface/95 text-emerald-600 dark:text-emerald-400 border-emerald-200/80 dark:border-emerald-500/30",
       href: "/studio/renovation?tab=budget&action=new",
     },
     {
       id: "diary",
       label: "日记",
       icon: NotebookPen,
-      colorClass:
-        "bg-surface/95 text-blue-600 dark:text-blue-400 border-blue-200/80 dark:border-blue-500/30",
       href: "/studio/renovation?action=new-diary",
     },
     {
       id: "todo",
       label: "待办",
       icon: CheckSquare,
-      colorClass:
-        "bg-surface/95 text-violet-600 dark:text-violet-400 border-violet-200/80 dark:border-violet-500/30",
       href: "/studio/year?action=today",
     },
   ];
 
-  // Calculate smart non-clipping semicircle arc around the pet
   const vh = typeof window !== "undefined" ? window.innerHeight : 800;
   const openShiftX = radialOpen ? (side === "right" ? -14 : 14) : 0;
   const petRenderX = coords.x + openShiftX;
@@ -789,7 +775,6 @@ export function VirtualPet() {
     const nearBottom = petCenterY > vh - 185;
 
     if (side === "right") {
-      // Fan out to the left of the pet (180° is straight left; 270° is up; 90° is down)
       if (nearTop) {
         startDeg = 220;
         endDeg = 82;
@@ -801,7 +786,6 @@ export function VirtualPet() {
         endDeg = 102;
       }
     } else {
-      // Fan out to the right of the pet (0° is straight right; -90° is up; +90° is down)
       if (nearTop) {
         startDeg = -40;
         endDeg = 98;
@@ -825,33 +809,33 @@ export function VirtualPet() {
 
   return (
     <>
-      {/* Edge-hide visual drop zone while dragging near left/right edge */}
+      {/* Restrained edge-hide drop zone while dragging */}
       {isDragging && (
         <>
           <div
             aria-hidden="true"
-            className={`pointer-events-none fixed inset-y-16 left-0 z-30 flex w-7 items-center justify-center rounded-r-2xl border-y border-r transition-all duration-200 ${
+            className={`pointer-events-none fixed inset-y-16 left-0 z-30 flex items-center justify-center rounded-r-xl border-y border-r transition-[width,background-color,border-color,opacity] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] ${
               edgeHideTarget === "left"
-                ? "w-10 border-sky-400/70 bg-sky-500/25 opacity-100 backdrop-blur-sm"
-                : "border-hairline/40 bg-subtle/30 opacity-45"
+                ? "w-9 border-accent/40 bg-accent-soft/90 opacity-100 backdrop-blur-sm"
+                : "w-5 border-hairline/70 bg-subtle/40 opacity-50"
             }`}
           >
             {edgeHideTarget === "left" && (
-              <span className="[writing-mode:vertical-rl] text-[11px] font-medium tracking-widest text-sky-700 dark:text-sky-200">
+              <span className="[writing-mode:vertical-rl] text-[12px] font-medium tracking-widest text-accent">
                 松手隐藏
               </span>
             )}
           </div>
           <div
             aria-hidden="true"
-            className={`pointer-events-none fixed inset-y-16 right-0 z-30 flex w-7 items-center justify-center rounded-l-2xl border-y border-l transition-all duration-200 ${
+            className={`pointer-events-none fixed inset-y-16 right-0 z-30 flex items-center justify-center rounded-l-xl border-y border-l transition-[width,background-color,border-color,opacity] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] ${
               edgeHideTarget === "right"
-                ? "w-10 border-sky-400/70 bg-sky-500/25 opacity-100 backdrop-blur-sm"
-                : "border-hairline/40 bg-subtle/30 opacity-45"
+                ? "w-9 border-accent/40 bg-accent-soft/90 opacity-100 backdrop-blur-sm"
+                : "w-5 border-hairline/70 bg-subtle/40 opacity-50"
             }`}
           >
             {edgeHideTarget === "right" && (
-              <span className="[writing-mode:vertical-rl] text-[11px] font-medium tracking-widest text-sky-700 dark:text-sky-200">
+              <span className="[writing-mode:vertical-rl] text-[12px] font-medium tracking-widest text-accent">
                 松手隐藏
               </span>
             )}
@@ -864,7 +848,7 @@ export function VirtualPet() {
         <div
           aria-hidden="true"
           onClick={() => setRadialOpen(false)}
-          className="fixed inset-0 z-30 bg-black/15 backdrop-blur-[1px] transition-opacity duration-200 dark:bg-black/30"
+          className="fixed inset-0 z-30 bg-black/12 backdrop-blur-[1px] transition-opacity duration-200 dark:bg-black/28"
         />
       )}
 
@@ -909,26 +893,28 @@ export function VirtualPet() {
                       : "translate(-50%, -50%) translate3d(0px, 0px, 0) scale(0.25)",
                     opacity: radialOpen ? 1 : 0,
                     transitionDelay: radialOpen
-                      ? `${idx * 26}ms`
-                      : `${(radialItems.length - 1 - idx) * 16}ms`,
+                      ? `${idx * 24}ms`
+                      : `${(radialItems.length - 1 - idx) * 14}ms`,
                   }}
-                  className={`absolute top-0 left-0 flex flex-col items-center gap-0.5 transition-[transform,opacity] duration-260 ease-[cubic-bezier(0.34,1.56,0.64,1)] ${
+                  className={`group absolute top-0 left-0 flex flex-col items-center gap-1 transition-[transform,opacity] duration-220 ease-[cubic-bezier(0.22,1,0.36,1)] ${
                     radialOpen
                       ? "pointer-events-auto"
                       : "pointer-events-none"
                   }`}
                 >
                   <span
-                    className={`relative flex h-11 w-11 items-center justify-center rounded-full border shadow-md backdrop-blur-md transition active:scale-90 ${item.colorClass}`}
+                    className={`relative flex h-11 w-11 items-center justify-center rounded-full border shadow-sm transition-[transform,background-color,color] duration-150 active:scale-92 ${
+                      item.primary
+                        ? "border-accent bg-accent text-white"
+                        : "border-hairline bg-surface/95 text-ink backdrop-blur-md group-hover:bg-subtle group-hover:text-accent"
+                    }`}
                   >
-                    <Icon className="h-[19px] w-[19px]" />
-                    {item.showAlertDot && moodMeta.dot && (
-                      <span
-                        className={`absolute -top-0.5 -right-0.5 h-2.5 w-2.5 rounded-full ring-2 ring-surface ${moodMeta.dot}`}
-                      />
+                    <Icon className="h-[18px] w-[18px]" strokeWidth={1.85} />
+                    {item.showAlertDot && (
+                      <span className="absolute top-0 right-0 h-2.5 w-2.5 rounded-full bg-warn ring-2 ring-surface" />
                     )}
                   </span>
-                  <span className="rounded-full bg-surface/90 px-1.5 py-[1px] text-[10px] font-medium leading-tight text-ink shadow-sm backdrop-blur-sm">
+                  <span className="rounded-md border border-hairline/80 bg-surface/95 px-1.5 py-[1px] text-[11px] font-medium leading-tight text-ink shadow-xs backdrop-blur-sm">
                     {item.label}
                   </span>
                 </button>
@@ -955,17 +941,17 @@ export function VirtualPet() {
           }}
           style={{
             transform: `scale(${
-              edgeHideTarget ? 0.88 : isDragging ? 1.08 : radialOpen ? 1.06 : 1
+              edgeHideTarget ? 0.88 : isDragging ? 1.07 : radialOpen ? 1.05 : 1
             })`,
           }}
-          className={`relative z-20 h-full w-full touch-none select-none cursor-grab transition-[transform,opacity] duration-200 active:cursor-grabbing ${
-            hidden ? "opacity-80" : edgeHideTarget ? "opacity-80" : "opacity-100"
+          className={`relative z-20 h-full w-full touch-none select-none cursor-grab transition-[transform,opacity] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] active:cursor-grabbing ${
+            hidden || edgeHideTarget ? "opacity-80" : "opacity-100"
           }`}
         >
-          {/* Speech bubble */}
+          {/* Speech bubble — unified hairline border and clean surface */}
           {speech && !hidden && !radialOpen && (
             <div
-              className={`pointer-events-none absolute -top-2 w-max max-w-[190px] -translate-y-full rounded-2xl border border-sky-200/80 bg-surface/95 px-3 py-1.5 text-[12px] leading-snug text-ink shadow-md backdrop-blur-md dark:border-sky-500/30 ${
+              className={`pointer-events-none absolute -top-2 w-max max-w-[196px] -translate-y-full rounded-xl border border-hairline bg-surface/95 px-3 py-1.5 text-[13px] leading-snug text-ink shadow-sm backdrop-blur-md ${
                 side === "right" ? "right-0" : "left-0"
               }`}
             >
@@ -990,11 +976,11 @@ export function VirtualPet() {
             </span>
           ))}
 
-          {/* Status attention dot */}
-          {moodMeta.dot && !hidden && !radialOpen && (
+          {/* Restrained attention dot */}
+          {moodMeta.hasAlert && !hidden && !radialOpen && (
             <span
               aria-hidden="true"
-              className={`absolute top-1 right-1 z-10 h-2.5 w-2.5 rounded-full ring-2 ring-surface ${moodMeta.dot} animate-pulse`}
+              className="absolute top-1 right-1 z-10 h-2.5 w-2.5 rounded-full bg-warn ring-2 ring-surface"
             />
           )}
 
@@ -1004,7 +990,7 @@ export function VirtualPet() {
               transform: `rotate(${dragTilt.toFixed(1)}deg)`,
               transition: isDragging
                 ? "transform 80ms linear"
-                : "transform 280ms ease-out",
+                : "transform 240ms cubic-bezier(0.22, 1, 0.36, 1)",
             }}
             className="h-full w-full"
           >
@@ -1022,7 +1008,7 @@ export function VirtualPet() {
         </div>
       </div>
 
-      {/* Pet Status & Co-Raising BottomSheet */}
+      {/* Pet Status & Co-Raising BottomSheet — unified with Studio surface & hairline tokens */}
       <BottomSheet
         open={sheetOpen}
         onClose={() => {
@@ -1032,210 +1018,176 @@ export function VirtualPet() {
         title="我们的花宝"
       >
         <div className="space-y-5 pb-2">
-          {/* Hero Card */}
-          <div className="relative overflow-hidden rounded-2xl border border-sky-200/70 bg-gradient-to-b from-sky-50/90 via-surface to-surface p-4 dark:border-sky-500/20 dark:from-sky-950/35 dark:via-surface dark:to-surface">
-            <div className="flex items-center gap-4">
-              <button
-                type="button"
-                aria-label="戳一戳花宝"
-                onClick={() => {
-                  const pool: Array<Exclude<PetMotion, "idle">> = [
-                    "wiggle",
-                    "hop",
-                    "twirl",
-                    "tilt",
-                    "flap_burst",
-                  ];
-                  playSheetMotion(
-                    pool[Math.floor(Math.random() * pool.length)],
-                  );
-                }}
-                className="relative flex h-[108px] w-[108px] shrink-0 items-center justify-center rounded-2xl bg-sky-100/60 transition active:scale-95 dark:bg-sky-900/25"
-              >
-                <div className={sheetBodyClass}>
-                  <PetSpriteCanvas
-                    src={pet.spriteUrl}
-                    alt={pet.name}
-                    stage={pet.stageInfo.stage}
-                    mood={pet.visualMood}
-                    wingMode={sheetWingMode}
-                    size={96}
+          {/* Header summary block */}
+          <div className="flex items-center gap-4 border-b border-hairline pb-4">
+            <button
+              type="button"
+              aria-label="戳一戳花宝"
+              onClick={() => {
+                const pool: Array<Exclude<PetMotion, "idle">> = [
+                  "wiggle",
+                  "hop",
+                  "twirl",
+                  "tilt",
+                  "flap_burst",
+                ];
+                playSheetMotion(pool[Math.floor(Math.random() * pool.length)]);
+              }}
+              className="relative flex h-[104px] w-[104px] shrink-0 items-center justify-center rounded-xl bg-subtle/70 transition-transform duration-150 active:scale-95"
+            >
+              <div className={sheetBodyClass}>
+                <PetSpriteCanvas
+                  src={pet.spriteUrl}
+                  alt={pet.name}
+                  stage={pet.stageInfo.stage}
+                  mood={pet.visualMood}
+                  wingMode={sheetWingMode}
+                  size={92}
+                />
+              </div>
+            </button>
+
+            <div className="min-w-0 flex-1 space-y-2">
+              {/* Name & inline rename */}
+              {editingName ? (
+                <div className="flex items-center gap-1.5">
+                  <input
+                    type="text"
+                    value={nameInput}
+                    maxLength={12}
+                    onChange={(e) => setNameInput(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") handleSaveName();
+                    }}
+                    autoFocus
+                    className="h-8 min-w-0 flex-1 rounded-lg border border-hairline bg-surface px-2.5 text-[15px] text-ink outline-none focus:border-accent"
                   />
+                  <button
+                    type="button"
+                    onClick={handleSaveName}
+                    disabled={savingName}
+                    aria-label="保存名字"
+                    className="flex h-8 w-8 items-center justify-center rounded-lg bg-accent text-white"
+                  >
+                    <Check className="h-4 w-4" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setEditingName(false)}
+                    aria-label="取消改名"
+                    className="flex h-8 w-8 items-center justify-center rounded-lg bg-subtle text-muted"
+                  >
+                    <X className="h-4 w-4" />
+                  </button>
                 </div>
-              </button>
+              ) : (
+                <div className="flex items-center gap-1.5">
+                  <h3 className="truncate text-[18px] font-semibold tracking-[-0.02em] text-ink">
+                    {pet.name}
+                  </h3>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setNameInput(pet.name);
+                      setEditingName(true);
+                    }}
+                    aria-label="修改花宝名字"
+                    className="flex h-7 w-7 items-center justify-center rounded-md text-muted transition-colors duration-150 hover:bg-subtle hover:text-ink"
+                  >
+                    <Pencil className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              )}
 
-              <div className="min-w-0 flex-1 space-y-2">
-                {/* Name & rename */}
-                {editingName ? (
-                  <div className="flex items-center gap-1.5">
-                    <input
-                      type="text"
-                      value={nameInput}
-                      maxLength={12}
-                      onChange={(e) => setNameInput(e.target.value)}
-                      onKeyDown={(e) => {
-                        if (e.key === "Enter") handleSaveName();
-                      }}
-                      autoFocus
-                      className="h-8 min-w-0 flex-1 rounded-lg border border-hairline bg-surface px-2.5 text-[14px] text-ink outline-none focus:border-accent"
-                    />
-                    <button
-                      type="button"
-                      onClick={handleSaveName}
-                      disabled={savingName}
-                      aria-label="保存名字"
-                      className="flex h-8 w-8 items-center justify-center rounded-lg bg-accent text-white"
-                    >
-                      <Check className="h-4 w-4" />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setEditingName(false)}
-                      aria-label="取消改名"
-                      className="flex h-8 w-8 items-center justify-center rounded-lg bg-subtle text-muted"
-                    >
-                      <X className="h-4 w-4" />
-                    </button>
-                  </div>
-                ) : (
-                  <div className="flex items-center gap-2">
-                    <h3 className="truncate text-[18px] font-semibold text-ink">
-                      {pet.name}
-                    </h3>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setNameInput(pet.name);
-                        setEditingName(true);
-                      }}
-                      aria-label="修改花宝名字"
-                      className="flex h-7 w-7 items-center justify-center rounded-md text-muted hover:bg-subtle hover:text-ink"
-                    >
-                      <Pencil className="h-3.5 w-3.5" />
-                    </button>
-                  </div>
-                )}
+              {/* Plain typographic metadata line (no colorful badge clutter) */}
+              <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-[13px] tabular-nums">
+                <span className="font-medium text-accent">
+                  Lv.{pet.stageInfo.stage} {pet.stageInfo.label}
+                </span>
+                <span className="text-hairline">/</span>
+                <span className={moodMeta.textClass}>{moodMeta.label}</span>
+                <span className="text-hairline">/</span>
+                <span className="inline-flex items-center gap-1 text-ink">
+                  <Droplets className="h-3.5 w-3.5 text-accent" />
+                  {pet.dew} 露珠
+                </span>
+              </div>
 
-                {/* Stage + Mood + Dew */}
-                <div className="flex flex-wrap items-center gap-1.5 text-[12px] font-medium">
-                  <span className="rounded-full bg-sky-500/15 px-2.5 py-0.5 text-sky-700 dark:text-sky-300">
-                    Lv.{pet.stageInfo.stage} {pet.stageInfo.label}
-                  </span>
-                  <span className={`rounded-full px-2.5 py-0.5 ${moodMeta.badge}`}>
-                    {moodMeta.label}
-                  </span>
-                  <span className="inline-flex items-center gap-1 rounded-full bg-subtle px-2.5 py-0.5 text-ink tabular-nums">
-                    <Droplets className="h-3.5 w-3.5 text-sky-500" />
-                    {pet.dew}
+              {/* EXP Progress */}
+              <div className="space-y-1.5 pt-0.5">
+                <div className="flex items-center justify-between text-[13px] text-muted tabular-nums">
+                  <span className="truncate">{pet.stageInfo.subtitle}</span>
+                  <span className="shrink-0 pl-2">
+                    {pet.stageInfo.nextExp === null
+                      ? `成长值 ${pet.exp}`
+                      : `${pet.exp} / ${pet.stageInfo.nextExp}`}
                   </span>
                 </div>
-
-                {/* EXP Bar */}
-                <div className="space-y-1">
-                  <div className="flex items-center justify-between text-[12px] text-muted tabular-nums">
-                    <span>{pet.stageInfo.subtitle}</span>
-                    <span>
-                      {pet.stageInfo.nextExp === null
-                        ? `成长值 ${pet.exp}（已盛放）`
-                        : `${pet.exp} / ${pet.stageInfo.nextExp}`}
-                    </span>
-                  </div>
-                  <div className="h-2 overflow-hidden rounded-full bg-subtle">
-                    <div
-                      className="h-full rounded-full bg-gradient-to-r from-sky-400 to-blue-500 transition-[width] duration-300"
-                      style={{ width: `${pet.stageInfo.progressPct}%` }}
-                    />
-                  </div>
+                <div className="h-1.5 overflow-hidden rounded-full bg-subtle">
+                  <div
+                    className="h-full rounded-full bg-accent transition-[width] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]"
+                    style={{ width: `${pet.stageInfo.progressPct}%` }}
+                  />
                 </div>
               </div>
             </div>
-
-            {pet.todayCounts.synergyActive && (
-              <div className="mt-3 flex items-center gap-1.5 rounded-xl bg-sky-500/10 px-3 py-1.5 text-[12px] font-medium text-sky-700 dark:text-sky-300">
-                <Sparkles className="h-3.5 w-3.5 shrink-0" />
-                <span>今日双人默契已达成，照料与记录成长值 1.5 倍！</span>
-              </div>
-            )}
           </div>
 
-          {/* Feedback banner */}
+          {pet.todayCounts.synergyActive && (
+            <div className="flex items-center gap-2 rounded-lg bg-accent-soft px-3 py-2 text-[13px] font-medium text-accent">
+              <Sparkles className="h-4 w-4 shrink-0" />
+              <span>今日双人默契已达成，照料与记录成长值 1.5 倍</span>
+            </div>
+          )}
+
+          {/* Feedback message */}
           {feedback && (
             <div
-              className={`rounded-xl px-3.5 py-2 text-[13px] font-medium ${
+              className={`rounded-lg px-3.5 py-2 text-[13px] font-medium ${
                 feedback.type === "ok"
-                  ? "bg-sky-500/12 text-sky-700 dark:text-sky-300"
-                  : "bg-rose-500/12 text-rose-600 dark:text-rose-300"
+                  ? "bg-accent-soft text-accent"
+                  : "bg-subtle text-warn"
               }`}
             >
               {feedback.text}
             </div>
           )}
 
-          {/* 3 Core Stat Bars */}
+          {/* 3 Core Stat Bars — calm surface tint, unified accent/warn */}
           <div className="grid grid-cols-3 gap-2.5">
-            <StatCard
-              label="饱食度"
-              value={pet.hunger}
-              barColor={
-                pet.hunger < 30
-                  ? "bg-rose-500"
-                  : pet.hunger < 55
-                    ? "bg-amber-500"
-                    : "bg-sky-500"
-              }
-            />
-            <StatCard
-              label="心情值"
-              value={pet.mood}
-              barColor={
-                pet.mood < 30
-                  ? "bg-rose-500"
-                  : pet.mood < 55
-                    ? "bg-amber-500"
-                    : "bg-pink-400"
-              }
-            />
-            <StatCard
-              label="清洁度"
-              value={pet.cleanliness}
-              barColor={
-                pet.cleanliness < 30
-                  ? "bg-rose-500"
-                  : pet.cleanliness < 55
-                    ? "bg-amber-500"
-                    : "bg-emerald-500"
-              }
-            />
+            <StatCell label="饱食度" value={pet.hunger} />
+            <StatCell label="心情值" value={pet.mood} />
+            <StatCell label="清洁度" value={pet.cleanliness} />
           </div>
 
           {/* Care Actions */}
-          <div className="space-y-2">
+          <div className="space-y-2.5">
             {pet.isSick && (
               <button
                 type="button"
                 disabled={acting !== null || pet.dew < PET_DEW_COSTS.cure_lotus}
                 onClick={() => handleInteract("cure_lotus")}
-                className="flex w-full items-center justify-center gap-2 rounded-xl bg-rose-500 px-4 py-2.5 text-[14px] font-medium text-white shadow-sm transition active:scale-[0.98] disabled:opacity-50"
+                className="flex w-full items-center justify-center gap-2 rounded-lg bg-accent px-4 py-2.5 text-[15px] font-medium text-white transition-[transform,opacity] duration-150 active:scale-[0.98] disabled:opacity-45"
               >
                 <Flower2 className="h-4 w-4" />
                 <span>
                   {acting === "cure_lotus"
                     ? "正在恢复元气..."
-                    : `喂冰雪雪莲治愈（消耗 ${PET_DEW_COSTS.cure_lotus} 露珠）`}
+                    : `喂冰雪雪莲治愈（${PET_DEW_COSTS.cure_lotus} 露珠）`}
                 </span>
               </button>
             )}
 
-            <div className="grid grid-cols-3 gap-2">
+            <div className="grid grid-cols-3 gap-2.5">
               <button
                 type="button"
                 disabled={acting !== null || patLeft <= 0}
                 onClick={() => handleInteract("pat")}
-                className="flex flex-col items-center justify-center gap-1 rounded-xl border border-hairline bg-surface px-2 py-2.5 text-ink transition hover:bg-subtle active:scale-[0.97] disabled:opacity-45"
+                className="flex flex-col items-center justify-center gap-1 rounded-lg border border-hairline bg-surface px-2 py-2.5 text-ink transition-[background-color,transform] duration-150 hover:bg-subtle active:scale-[0.97] disabled:opacity-45"
               >
-                <HandHeart className="h-4 w-4 text-pink-500" />
+                <HandHeart className="h-4 w-4 text-ink" strokeWidth={1.8} />
                 <span className="text-[13px] font-medium">摸摸头</span>
-                <span className="text-[11px] text-muted tabular-nums">
+                <span className="text-[12px] text-muted tabular-nums">
                   {patLeft > 0 ? `剩余 ${patLeft} 次` : "今日已满"}
                 </span>
               </button>
@@ -1244,11 +1196,11 @@ export function VirtualPet() {
                 type="button"
                 disabled={acting !== null || cleanLeft <= 0}
                 onClick={() => handleInteract("clean")}
-                className="flex flex-col items-center justify-center gap-1 rounded-xl border border-hairline bg-surface px-2 py-2.5 text-ink transition hover:bg-subtle active:scale-[0.97] disabled:opacity-45"
+                className="flex flex-col items-center justify-center gap-1 rounded-lg border border-hairline bg-surface px-2 py-2.5 text-ink transition-[background-color,transform] duration-150 hover:bg-subtle active:scale-[0.97] disabled:opacity-45"
               >
-                <Sparkles className="h-4 w-4 text-emerald-500" />
+                <Sparkles className="h-4 w-4 text-ink" strokeWidth={1.8} />
                 <span className="text-[13px] font-medium">泡泡浴</span>
-                <span className="text-[11px] text-muted tabular-nums">
+                <span className="text-[12px] text-muted tabular-nums">
                   {cleanLeft > 0 ? `剩余 ${cleanLeft} 次` : "今日已满"}
                 </span>
               </button>
@@ -1257,11 +1209,11 @@ export function VirtualPet() {
                 type="button"
                 disabled={acting !== null || pet.dew < PET_DEW_COSTS.feed_dew}
                 onClick={() => handleInteract("feed_dew")}
-                className="flex flex-col items-center justify-center gap-1 rounded-xl border border-hairline bg-surface px-2 py-2.5 text-ink transition hover:bg-subtle active:scale-[0.97] disabled:opacity-45"
+                className="flex flex-col items-center justify-center gap-1 rounded-lg border border-hairline bg-surface px-2 py-2.5 text-ink transition-[background-color,transform] duration-150 hover:bg-subtle active:scale-[0.97] disabled:opacity-45"
               >
-                <Utensils className="h-4 w-4 text-sky-500" />
+                <Utensils className="h-4 w-4 text-ink" strokeWidth={1.8} />
                 <span className="text-[13px] font-medium">喂花蜜</span>
-                <span className="text-[11px] text-muted tabular-nums">
+                <span className="text-[12px] text-muted tabular-nums">
                   {PET_DEW_COSTS.feed_dew} 露珠
                 </span>
               </button>
@@ -1269,11 +1221,11 @@ export function VirtualPet() {
           </div>
 
           {/* 4-Stage Evolution Preview */}
-          <div className="space-y-2">
-            <div className="flex items-center justify-between">
-              <span className="text-[13px] font-medium text-ink">成长图鉴</span>
+          <div className="space-y-2.5 border-t border-hairline pt-4">
+            <div className="flex items-baseline justify-between gap-2">
+              <span className="text-[15px] font-medium text-ink">成长图鉴</span>
               <span className="text-[12px] text-muted">
-                上传食记自动喂食，记录日记/备忘/记账赚露珠
+                上传食记自动喂食，记录赚露珠
               </span>
             </div>
             <div className="grid grid-cols-4 gap-2">
@@ -1283,10 +1235,10 @@ export function VirtualPet() {
                 return (
                   <div
                     key={def.stage}
-                    className={`flex flex-col items-center rounded-xl border p-2 text-center ${
+                    className={`flex flex-col items-center rounded-lg border p-2 text-center ${
                       isCurrent
-                        ? "border-sky-400 bg-sky-500/10"
-                        : "border-hairline bg-subtle/50"
+                        ? "border-accent bg-accent-soft/55"
+                        : "border-hairline bg-surface"
                     }`}
                   >
                     {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -1297,11 +1249,11 @@ export function VirtualPet() {
                         unlocked ? "" : "opacity-30 grayscale"
                       }`}
                     />
-                    <span className="mt-1 text-[12px] font-medium text-ink">
+                    <span className="mt-1 text-[13px] font-medium text-ink">
                       {def.label}
                     </span>
-                    <span className="text-[10px] text-muted tabular-nums">
-                      {def.minExp === 0 ? "初始" : `${def.minExp} 成长`}
+                    <span className="text-[12px] text-muted tabular-nums">
+                      {def.minExp === 0 ? "初始" : `${def.minExp}`}
                     </span>
                   </div>
                 );
@@ -1310,29 +1262,29 @@ export function VirtualPet() {
           </div>
 
           {/* Co-Raising Logs */}
-          <div className="space-y-2">
-            <div className="text-[13px] font-medium text-ink">共同照料日志</div>
+          <div className="space-y-2 border-t border-hairline pt-4">
+            <div className="text-[15px] font-medium text-ink">共同照料日志</div>
             {logs.length === 0 ? (
-              <div className="rounded-xl bg-subtle/60 px-3 py-4 text-center text-[13px] text-muted">
-                还没有照料记录，先摸摸花宝或传一条食记吧~
+              <div className="rounded-lg bg-subtle/60 px-3 py-4 text-center text-[13px] text-muted">
+                还没有照料记录，先摸摸花宝或传一条食记吧
               </div>
             ) : (
-              <div className="max-h-[180px] space-y-1.5 overflow-y-auto pr-1">
+              <div className="max-h-[180px] divide-y divide-hairline overflow-y-auto">
                 {logs.slice(0, 12).map((item) => (
                   <div
                     key={item.id}
-                    className="flex items-start justify-between gap-2 rounded-xl bg-subtle/60 px-3 py-2 text-[12px]"
+                    className="flex items-start justify-between gap-2 py-2 text-[13px]"
                   >
                     <div className="min-w-0 flex-1 text-ink">
-                      <span className="font-medium text-accent">
+                      <span className="font-medium text-ink">
                         {resolveUserName(item.userId)}
                       </span>
-                      <span className="mx-1 text-muted">·</span>
-                      <span>{item.summary}</span>
+                      <span className="mx-1.5 text-muted">·</span>
+                      <span className="text-muted">{item.summary}</span>
                     </div>
-                    <div className="flex shrink-0 items-center gap-1.5 text-[11px] text-muted tabular-nums">
+                    <div className="flex shrink-0 items-center gap-2 text-[12px] text-muted tabular-nums">
                       {item.expDelta > 0 && (
-                        <span className="text-sky-600 dark:text-sky-400">
+                        <span className="font-medium text-accent">
                           +{item.expDelta}
                         </span>
                       )}
@@ -1348,7 +1300,7 @@ export function VirtualPet() {
           <button
             type="button"
             onClick={toggleHide}
-            className="flex w-full items-center justify-center gap-2 rounded-xl border border-hairline py-2.5 text-[13px] font-medium text-muted transition hover:bg-subtle hover:text-ink"
+            className="flex w-full items-center justify-center gap-2 rounded-lg border border-hairline py-2.5 text-[13px] font-medium text-muted transition-colors duration-150 hover:bg-subtle hover:text-ink"
           >
             {hidden ? (
               <>
@@ -1368,24 +1320,25 @@ export function VirtualPet() {
   );
 }
 
-function StatCard({
-  label,
-  value,
-  barColor,
-}: {
-  label: string;
-  value: number;
-  barColor: string;
-}) {
+function StatCell({ label, value }: { label: string; value: number }) {
+  const isLow = value < 35;
   return (
-    <div className="rounded-xl border border-hairline bg-surface p-2.5">
-      <div className="flex items-center justify-between text-[12px]">
+    <div className="rounded-lg bg-subtle/65 px-3 py-2.5">
+      <div className="flex items-center justify-between text-[13px]">
         <span className="text-muted">{label}</span>
-        <span className="font-semibold text-ink tabular-nums">{value}</span>
+        <span
+          className={`font-semibold tabular-nums ${
+            isLow ? "text-warn" : "text-ink"
+          }`}
+        >
+          {value}
+        </span>
       </div>
-      <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-subtle">
+      <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-surface">
         <div
-          className={`h-full rounded-full transition-[width] duration-300 ${barColor}`}
+          className={`h-full rounded-full transition-[width] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+            isLow ? "bg-warn" : "bg-accent"
+          }`}
           style={{ width: `${Math.max(0, Math.min(100, value))}%` }}
         />
       </div>
