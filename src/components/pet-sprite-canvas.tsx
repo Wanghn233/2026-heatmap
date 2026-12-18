@@ -10,15 +10,95 @@ export type WingActivityMode =
   | "tired"
   | "sick";
 
+export type PetExpression =
+  | "default"
+  | "blink"
+  | "sleep"
+  | "happy"
+  | "squint"
+  | "surprised"
+  | "dizzy";
+
 interface PetSpriteCanvasProps {
   src: string;
   alt: string;
   stage: PetStageNum;
   mood: PetMood;
   wingMode: WingActivityMode;
+  expression?: PetExpression;
   size: number;
   className?: string;
 }
+
+type StageFaceRig = {
+  faceFill: string;
+  lineColor: string;
+  eyeL: [number, number];
+  eyeR: [number, number];
+  eyeRx: number;
+  eyeRy: number;
+  mouth: [number, number];
+  mouthRx: number;
+  mouthRy: number;
+  cheekL: [number, number];
+  cheekR: [number, number];
+};
+
+// Measured on 320x320 sprites (normalized /320 at draw time)
+const STAGE_FACE_RIGS: Record<PetStageNum, StageFaceRig> = {
+  1: {
+    faceFill: "#dceff6",
+    lineColor: "#283b54",
+    eyeL: [120, 186],
+    eyeR: [199, 186],
+    eyeRx: 21,
+    eyeRy: 19,
+    mouth: [160, 217],
+    mouthRx: 14,
+    mouthRy: 11,
+    cheekL: [108, 206],
+    cheekR: [210, 206],
+  },
+  2: {
+    faceFill: "#fee8d6",
+    lineColor: "#4e302c",
+    eyeL: [124, 155],
+    eyeR: [194, 155],
+    eyeRx: 22,
+    eyeRy: 18,
+    mouth: [159, 179],
+    mouthRx: 14,
+    mouthRy: 10,
+    cheekL: [110, 172],
+    cheekR: [208, 172],
+  },
+  3: {
+    faceFill: "#fdeadd",
+    lineColor: "#472e2b",
+    eyeL: [125, 134],
+    eyeR: [195, 134],
+    eyeRx: 22,
+    eyeRy: 18,
+    mouth: [160, 160],
+    mouthRx: 14,
+    mouthRy: 10,
+    cheekL: [112, 152],
+    cheekR: [208, 152],
+  },
+  4: {
+    faceFill: "#ffeadd",
+    lineColor: "#4b312d",
+    eyeL: [128, 148],
+    eyeR: [192, 148],
+    eyeRx: 20,
+    eyeRy: 17,
+    mouth: [160, 172],
+    mouthRx: 13,
+    mouthRy: 10,
+    cheekL: [115, 164],
+    cheekR: [205, 164],
+  },
+};
 
 const IMAGE_CACHE = new Map<string, HTMLImageElement>();
 
@@ -55,11 +135,187 @@ function getWingParams(mode: WingActivityMode, mood: PetMood) {
   return { freq: 9.8, foldAmp: 0.24, liftAmp: 9.5, breathAmp: 0.018 };
 }
 
+function drawFacialOverlay(
+  ctx: CanvasRenderingContext2D,
+  stage: PetStageNum,
+  mood: PetMood,
+  expression: PetExpression,
+  mapPoint: (sx: number, sy: number) => [number, number],
+  unitScale: number,
+  breathPhase: number,
+) {
+  if (expression === "default") return;
+  // Sick artwork already has dedicated dizzy/spiral face; only override on sleep
+  if (mood === "sick" && expression !== "sleep") return;
+
+  const rig = STAGE_FACE_RIGS[stage];
+  const [lx, ly] = mapPoint(rig.eyeL[0], rig.eyeL[1]);
+  const [rx, ry] = mapPoint(rig.eyeR[0], rig.eyeR[1]);
+  const [mx, my] = mapPoint(rig.mouth[0], rig.mouth[1]);
+  const [clx, cly] = mapPoint(rig.cheekL[0], rig.cheekL[1]);
+  const [crx, cry] = mapPoint(rig.cheekR[0], rig.cheekR[1]);
+
+  const erx = rig.eyeRx * unitScale;
+  const ery = rig.eyeRy * unitScale;
+  const mrx = rig.mouthRx * unitScale;
+  const mry = rig.mouthRy * unitScale;
+  const lineW = Math.max(1.4, 4.2 * unitScale);
+
+  const coverEyes = () => {
+    ctx.fillStyle = rig.faceFill;
+    ctx.beginPath();
+    ctx.ellipse(lx, ly, erx * 1.06, ery * 1.08, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.ellipse(rx, ry, erx * 1.06, ery * 1.08, 0, 0, Math.PI * 2);
+    ctx.fill();
+  };
+
+  const coverMouth = () => {
+    ctx.fillStyle = rig.faceFill;
+    ctx.beginPath();
+    ctx.ellipse(mx, my, mrx * 1.15, mry * 1.15, 0, 0, Math.PI * 2);
+    ctx.fill();
+  };
+
+  const drawRosyCheeks = (alpha = 0.34) => {
+    ctx.fillStyle = `rgba(255, 130, 150, ${alpha})`;
+    ctx.beginPath();
+    ctx.ellipse(clx, cly, 12 * unitScale, 6.5 * unitScale, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.ellipse(crx, cry, 12 * unitScale, 6.5 * unitScale, 0, 0, Math.PI * 2);
+    ctx.fill();
+  };
+
+  ctx.save();
+  ctx.strokeStyle = rig.lineColor;
+  ctx.lineCap = "round";
+  ctx.lineJoin = "round";
+  ctx.lineWidth = lineW;
+
+  if (expression === "blink" || expression === "sleep") {
+    // Peaceful closed eyelids (downward gentle curves)
+    coverEyes();
+    const w = erx * 0.78;
+    const dip = ery * (expression === "sleep" ? 0.42 : 0.28);
+
+    ctx.beginPath();
+    ctx.moveTo(lx - w, ly);
+    ctx.quadraticCurveTo(lx, ly + dip * 2, lx + w, ly);
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.moveTo(rx - w, ry);
+    ctx.quadraticCurveTo(rx, ry + dip * 2, rx + w, ry);
+    ctx.stroke();
+
+    if (expression === "sleep") {
+      // Soft sleeping 'o' mouth pulsing gently with breath
+      coverMouth();
+      const pulse = 1 + Math.sin(breathPhase) * 0.16;
+      ctx.fillStyle = "#e38f95";
+      ctx.beginPath();
+      ctx.ellipse(
+        mx,
+        my + 1 * unitScale,
+        5.5 * unitScale * pulse,
+        6.5 * unitScale * pulse,
+        0,
+        0,
+        Math.PI * 2,
+      );
+      ctx.fill();
+      ctx.lineWidth = Math.max(1.1, 2.8 * unitScale);
+      ctx.stroke();
+    }
+  } else if (expression === "happy") {
+    // Upturned crescent smiling eyes + warm blush
+    coverEyes();
+    drawRosyCheeks(0.32);
+    const w = erx * 0.76;
+    const arch = ery * 0.56;
+
+    ctx.beginPath();
+    ctx.moveTo(lx - w, ly + arch * 0.4);
+    ctx.quadraticCurveTo(lx, ly - arch * 1.4, lx + w, ly + arch * 0.4);
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.moveTo(rx - w, ry + arch * 0.4);
+    ctx.quadraticCurveTo(rx, ry - arch * 1.4, rx + w, ry + arch * 0.4);
+    ctx.stroke();
+  } else if (expression === "squint") {
+    // Adorable '> <' squeezed happy eyes + extra rosy cheeks
+    coverEyes();
+    drawRosyCheeks(0.42);
+    const w = erx * 0.68;
+    const h = ery * 0.48;
+
+    // Left eye '>'
+    ctx.beginPath();
+    ctx.moveTo(lx - w, ly - h);
+    ctx.lineTo(lx + w * 0.75, ly);
+    ctx.lineTo(lx - w, ly + h);
+    ctx.stroke();
+
+    // Right eye '<'
+    ctx.beginPath();
+    ctx.moveTo(rx + w, ry - h);
+    ctx.lineTo(rx - w * 0.75, ry);
+    ctx.lineTo(rx + w, ry + h);
+    ctx.stroke();
+  } else if (expression === "surprised") {
+    // Wide-eyed surprised 'o' mouth when picked up & dragged
+    coverMouth();
+    ctx.fillStyle = "#e78d96";
+    ctx.beginPath();
+    ctx.ellipse(mx, my, 7.2 * unitScale, 8.2 * unitScale, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.lineWidth = Math.max(1.1, 2.8 * unitScale);
+    ctx.stroke();
+    drawRosyCheeks(0.26);
+  } else if (expression === "dizzy") {
+    // Wobbly trembling eyelids + tiny wavy mouth
+    coverEyes();
+    const w = erx * 0.72;
+    ctx.beginPath();
+    ctx.moveTo(lx - w, ly + 2 * unitScale);
+    ctx.lineTo(lx + w, ly - 3 * unitScale);
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.moveTo(rx - w, ry - 3 * unitScale);
+    ctx.lineTo(rx + w, ry + 2 * unitScale);
+    ctx.stroke();
+
+    coverMouth();
+    ctx.lineWidth = Math.max(1.2, 3.0 * unitScale);
+    ctx.beginPath();
+    ctx.moveTo(mx - 9 * unitScale, my + 1 * unitScale);
+    ctx.quadraticCurveTo(
+      mx - 4.5 * unitScale,
+      my - 4 * unitScale,
+      mx,
+      my + 1 * unitScale,
+    );
+    ctx.quadraticCurveTo(
+      mx + 4.5 * unitScale,
+      my + 5 * unitScale,
+      mx + 9 * unitScale,
+      my + 1 * unitScale,
+    );
+    ctx.stroke();
+  }
+
+  ctx.restore();
+}
+
 /**
  * 2D Live-style sprite renderer:
- * - Stage 2/3/4: Smoothly animates the left & right fairy wings (foreshortening + vertical arc)
- *   around the shoulder pivot while keeping the face & body crisp and undistorted.
+ * - Stage 2/3/4: Smoothly animates the left & right fairy wings around the shoulder pivot.
  * - Stage 1: Smoothly wiggles the top sprout leaf & breathes the flower bud.
+ * - All stages: Automatic natural blinking + action-synced facial expressions.
  */
 export function PetSpriteCanvas({
   src,
@@ -67,13 +323,14 @@ export function PetSpriteCanvas({
   stage,
   mood,
   wingMode,
+  expression = "default",
   size,
   className = "",
 }: PetSpriteCanvasProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const imgRef = useRef<HTMLImageElement | null>(null);
-  const propsRef = useRef({ stage, mood, wingMode, size });
-  propsRef.current = { stage, mood, wingMode, size };
+  const propsRef = useRef({ stage, mood, wingMode, expression, size });
+  propsRef.current = { stage, mood, wingMode, expression, size };
 
   useEffect(() => {
     let cancelled = false;
@@ -103,14 +360,21 @@ export function PetSpriteCanvas({
     let lastTime = performance.now();
     let phase = Math.random() * Math.PI * 2;
     let breathPhase = Math.random() * Math.PI * 2;
+    let nextBlinkAt = performance.now() + 2400 + Math.random() * 2400;
+    let blinkEndAt = 0;
 
     const renderFrame = (now: number) => {
       const dt = Math.min(0.05, Math.max(0.001, (now - lastTime) / 1000));
       lastTime = now;
 
-      const { stage: st, mood: md, wingMode: wm, size: sz } = propsRef.current;
+      const {
+        stage: st,
+        mood: md,
+        wingMode: wm,
+        expression: expr,
+        size: sz,
+      } = propsRef.current;
       const dpr = Math.min(window.devicePixelRatio || 1, 3);
-      // Extra horizontal/vertical padding so flapping wing tips never clip
       const pad = Math.round(sz * 0.12);
       const cssW = sz + pad * 2;
       const cssH = sz + pad * 2;
@@ -134,8 +398,29 @@ export function PetSpriteCanvas({
       const W = img.naturalWidth;
       const H = img.naturalHeight;
 
+      // Determine active facial expression (natural periodic blink when default)
+      let activeExpr: PetExpression = expr;
+      if (!reducedMotion && expr === "default" && md !== "sick") {
+        if (now >= nextBlinkAt) {
+          blinkEndAt = now + 145;
+          nextBlinkAt = now + 2800 + Math.random() * 3200;
+        }
+        if (now < blinkEndAt) {
+          activeExpr = "blink";
+        }
+      }
+
       if (reducedMotion) {
         ctx.drawImage(img, 0, 0, W, H, pad, pad, sz, sz);
+        drawFacialOverlay(
+          ctx,
+          st,
+          md,
+          activeExpr,
+          (sx, sy) => [pad + (sx / 320) * sz, pad + (sy / 320) * sz],
+          sz / 320,
+          0,
+        );
         return;
       }
 
@@ -143,19 +428,18 @@ export function PetSpriteCanvas({
       phase += dt * params.freq;
       breathPhase += dt * 2.6;
 
-      // Natural fairy wing rhythm: slight harmonic overtone makes flapping look organic
       const rawFlap =
         Math.sin(phase) * 0.82 + Math.sin(phase * 2 - 0.5) * 0.18;
       const breath = Math.sin(breathPhase) * params.breathAmp;
 
       if (st === 1) {
-        // Stage 1 (Flower bud): top sprout sways playfully, bud gently breathes
         const sproutSplit = 0.31;
         const leafSplit = 0.78;
-        const sproutSway = Math.sin(phase * 0.45) * (wm === "frantic" ? 6.5 : 3.2);
+        const sproutSway =
+          Math.sin(phase * 0.45) * (wm === "frantic" ? 6.5 : 3.2);
         const sproutBob = Math.cos(phase * 0.9) * 1.4;
 
-        // 1. Bottom calyx leaves (anchored)
+        // 1. Bottom calyx leaves
         const syLeaf = Math.round(H * leafSplit);
         const dyLeaf = pad + sz * leafSplit;
         ctx.drawImage(
@@ -170,7 +454,7 @@ export function PetSpriteCanvas({
           sz * (1 - leafSplit),
         );
 
-        // 2. Middle flower bud body (breathing squash & stretch)
+        // 2. Middle flower bud body
         const syMid = Math.round(H * sproutSplit);
         const shMid = syLeaf - syMid;
         const scaleX = 1 + breath * 0.9;
@@ -181,7 +465,7 @@ export function PetSpriteCanvas({
         const midY = dyLeaf - midH + 0.5;
         ctx.drawImage(img, 0, syMid, W, shMid, midX, midY, midW, midH);
 
-        // 3. Top curly sprout (pivoted sway)
+        // 3. Top curly sprout
         const topH = sz * sproutSplit;
         ctx.save();
         ctx.translate(pad + sz / 2, midY + 1);
@@ -198,12 +482,25 @@ export function PetSpriteCanvas({
           topH + 1,
         );
         ctx.restore();
+
+        // Map facial coordinates into middle bud section
+        const mapStage1 = (sx: number, sy: number): [number, number] => {
+          const u = sx / 320;
+          const vMid = (sy / 320 - sproutSplit) / (leafSplit - sproutSplit);
+          return [midX + u * midW, midY + vMid * midH];
+        };
+        drawFacialOverlay(
+          ctx,
+          st,
+          md,
+          activeExpr,
+          mapStage1,
+          (sz / 320) * scaleX,
+          breathPhase,
+        );
       } else {
-        // Stage 2, 3, 4: Symmetrical fairy wing flapping!
-        // Root x-boundaries tuned per stage so face, hands, and body stay 100% crisp
         const leftRootRatio = st === 2 ? 0.29 : st === 3 ? 0.27 : 0.25;
         const rightRootRatio = 1 - leftRootRatio;
-        // Upper hair protection line (Stage 4 pigtails extend outward near top)
         const hairSplitRatio = st === 4 ? 0.43 : st === 3 ? 0.34 : 0.46;
 
         const leftRootSrc = Math.round(W * leftRootRatio);
@@ -215,17 +512,14 @@ export function PetSpriteCanvas({
         const bodyDstH = sz * breathScaleY;
         const bodyDstY = pad + (sz - bodyDstH);
         const scale = sz / W;
-
         const slices = 7;
 
-        // Helper to draw flapping wing strips on left (-1) or right (+1)
         const drawWingSide = (dir: -1 | 1) => {
           const rootSrc = dir === -1 ? leftRootSrc : rightRootSrc;
           const spanSrc = dir === -1 ? leftRootSrc : W - rightRootSrc;
           const sliceSrcW = spanSrc / slices;
 
-          // Wing fold: compress horizontally toward the root when rawFlap is positive
-          const foldFactor = 1 - ((rawFlap + 1) * 0.5) * params.foldAmp;
+          const foldFactor = 1 - (rawFlap + 1) * 0.5 * params.foldAmp;
           const rootDstX = pad + rootSrc * scale;
           const wingTopSrc = hairSplitSrc;
           const wingSrcH = H - wingTopSrc;
@@ -237,14 +531,13 @@ export function PetSpriteCanvas({
               dir === -1
                 ? rootSrc - (i + 1) * sliceSrcW
                 : rootSrc + i * sliceSrcW;
-            // Normalized distance from shoulder root (0) to outer wing tip (1)
             const u0 = i / slices;
             const u1 = (i + 1) / slices;
             const uMid = (u0 + u1) * 0.5;
 
-            // Smooth nonlinear fold so wing curves gracefully
             const mapX = (u: number) => {
-              const compressed = u * (1 - (1 - foldFactor) * (0.45 + 0.55 * u));
+              const compressed =
+                u * (1 - (1 - foldFactor) * (0.45 + 0.55 * u));
               return rootDstX + dir * compressed * (spanSrc * scale);
             };
 
@@ -253,8 +546,11 @@ export function PetSpriteCanvas({
             const dstX = Math.min(xA, xB);
             const dstW = Math.max(0.6, Math.abs(xB - xA) + 0.55);
 
-            // Vertical wing arc (outer tip sweeps up and down smoothly)
-            const lift = -rawFlap * params.liftAmp * (sz / 96) * Math.pow(uMid, 1.25);
+            const lift =
+              -rawFlap *
+              params.liftAmp *
+              (sz / 96) *
+              Math.pow(uMid, 1.25);
 
             ctx.drawImage(
               img,
@@ -269,7 +565,6 @@ export function PetSpriteCanvas({
             );
           }
 
-          // Upper region outside root (pigtails / hair tips): gentle wind sway synced to wings
           if (hairSplitSrc > 0) {
             const hairSwayX = dir * rawFlap * 1.4 * (sz / 96);
             const hairSwayY = -rawFlap * 1.1 * (sz / 96);
@@ -293,7 +588,6 @@ export function PetSpriteCanvas({
           }
         };
 
-        // Draw wings first, then crisp center body on top
         drawWingSide(-1);
         drawWingSide(1);
 
@@ -310,6 +604,24 @@ export function PetSpriteCanvas({
           bodyDstY,
           centerDstW + 1,
           bodyDstH,
+        );
+
+        const mapWinged = (sx: number, sy: number): [number, number] => {
+          const uCenter =
+            (sx / 320 - leftRootRatio) / (rightRootRatio - leftRootRatio);
+          return [
+            centerDstX + uCenter * centerDstW,
+            bodyDstY + (sy / 320) * bodyDstH,
+          ];
+        };
+        drawFacialOverlay(
+          ctx,
+          st,
+          md,
+          activeExpr,
+          mapWinged,
+          (sz / 320) * breathScaleX,
+          breathPhase,
         );
       }
 
@@ -347,7 +659,7 @@ export function PetSpriteCanvas({
         height: cssSize,
         margin: -pad,
       }}
-      className={`pointer-events-none block drop-shadow-[0_6px_12px_rgba(30,100,190,0.24)] ${className}`}
+      className={`pointer-events-none block drop-shadow-[0_6px_12px_rgba(20,25,31,0.16)] ${className}`}
     />
   );
 }

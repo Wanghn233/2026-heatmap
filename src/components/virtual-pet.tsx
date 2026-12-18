@@ -21,6 +21,7 @@ import {
 import { BottomSheet } from "@/components/bottom-sheet";
 import {
   PetSpriteCanvas,
+  type PetExpression,
   type WingActivityMode,
 } from "@/components/pet-sprite-canvas";
 import { useStudioUser } from "@/components/studio-user-context";
@@ -41,7 +42,7 @@ const EDGE_MARGIN = 8;
 const TOP_SAFE = 68;
 const BOTTOM_SAFE = 86;
 const EDGE_HIDE_THRESHOLD = 26;
-const RADIAL_RADIUS = 104;
+const RADIAL_RADIUS = 84;
 
 type StoredPos = {
   side: "left" | "right";
@@ -247,8 +248,8 @@ export function VirtualPet() {
       const y = clampY(yRatio * vh, vh);
       const x = isHidden
         ? targetSide === "left"
-          ? -PET_SIZE + 24
-          : vw - 24
+          ? -PET_SIZE + 38
+          : vw - 38
         : targetSide === "left"
           ? EDGE_MARGIN
           : vw - PET_SIZE - EDGE_MARGIN;
@@ -525,14 +526,14 @@ export function VirtualPet() {
     const snappedY = clampY(coords.y, vh);
 
     if (hideZone) {
-      const tuckedX = hideZone === "left" ? -PET_SIZE + 24 : vw - 24;
+      const tuckedX = hideZone === "left" ? -PET_SIZE + 38 : vw - 38;
       setSide(hideZone);
       setHidden(true);
       setRadialOpen(false);
       setSpeech(null);
       setCoords({ x: tuckedX, y: snappedY });
       savePos(hideZone, snappedY, true);
-      emitParticles(["💤"]);
+      emitParticles(["👀"]);
       return;
     }
 
@@ -697,11 +698,35 @@ export function VirtualPet() {
     return "idle";
   };
 
+  const resolveExpression = (
+    activeMotion: PetMotion,
+    dragging: boolean,
+  ): PetExpression => {
+    if (dragging) return "surprised";
+    if (activeMotion === "doze") return "sleep";
+    if (activeMotion === "wiggle") return "squint";
+    if (
+      activeMotion === "hop" ||
+      activeMotion === "twirl" ||
+      activeMotion === "flap_burst" ||
+      activeMotion === "bounce"
+    ) {
+      return "happy";
+    }
+    if (activeMotion === "shiver") return "dizzy";
+    return "default";
+  };
+
   const floatingWingMode = resolveWingMode(motion, isDragging);
   const sheetWingMode = resolveWingMode(sheetMotion, false);
+  const floatingExpression = resolveExpression(motion, isDragging);
+  const sheetExpression = resolveExpression(sheetMotion, false);
 
-  const activeBodyClass =
-    motion !== "idle"
+  const activeBodyClass = hidden
+    ? side === "left"
+      ? "animate-pet-peek-left"
+      : "animate-pet-peek-right"
+    : motion !== "idle"
       ? MOTION_CLASS[motion]
       : isDragging
         ? ""
@@ -878,6 +903,7 @@ export function VirtualPet() {
                   tabIndex={radialOpen ? 0 : -1}
                   aria-hidden={!radialOpen}
                   aria-label={item.label}
+                  title={item.label}
                   onClick={(e) => {
                     e.stopPropagation();
                     if (item.onSelect) {
@@ -896,27 +922,20 @@ export function VirtualPet() {
                       ? `${idx * 24}ms`
                       : `${(radialItems.length - 1 - idx) * 14}ms`,
                   }}
-                  className={`group absolute top-0 left-0 flex flex-col items-center gap-1 transition-[transform,opacity] duration-220 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+                  className={`group absolute top-0 left-0 flex h-11 w-11 items-center justify-center rounded-full border shadow-sm transition-[transform,opacity,background-color,color] duration-220 ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-92 ${
+                    item.primary
+                      ? "border-accent bg-accent text-white"
+                      : "border-hairline bg-surface/95 text-ink backdrop-blur-md hover:bg-subtle hover:text-accent"
+                  } ${
                     radialOpen
                       ? "pointer-events-auto"
                       : "pointer-events-none"
                   }`}
                 >
-                  <span
-                    className={`relative flex h-11 w-11 items-center justify-center rounded-full border shadow-sm transition-[transform,background-color,color] duration-150 active:scale-92 ${
-                      item.primary
-                        ? "border-accent bg-accent text-white"
-                        : "border-hairline bg-surface/95 text-ink backdrop-blur-md group-hover:bg-subtle group-hover:text-accent"
-                    }`}
-                  >
-                    <Icon className="h-[18px] w-[18px]" strokeWidth={1.85} />
-                    {item.showAlertDot && (
-                      <span className="absolute top-0 right-0 h-2.5 w-2.5 rounded-full bg-warn ring-2 ring-surface" />
-                    )}
-                  </span>
-                  <span className="rounded-md border border-hairline/80 bg-surface/95 px-1.5 py-[1px] text-[11px] font-medium leading-tight text-ink shadow-xs backdrop-blur-sm">
-                    {item.label}
-                  </span>
+                  <Icon className="h-[18px] w-[18px]" strokeWidth={1.85} />
+                  {item.showAlertDot && (
+                    <span className="absolute top-0 right-0 h-2.5 w-2.5 rounded-full bg-warn ring-2 ring-surface" />
+                  )}
                 </button>
               );
             })}
@@ -1001,6 +1020,7 @@ export function VirtualPet() {
                 stage={pet.stageInfo.stage}
                 mood={pet.visualMood}
                 wingMode={floatingWingMode}
+                expression={floatingExpression}
                 size={PET_SIZE}
               />
             </div>
@@ -1042,6 +1062,7 @@ export function VirtualPet() {
                   stage={pet.stageInfo.stage}
                   mood={pet.visualMood}
                   wingMode={sheetWingMode}
+                  expression={sheetExpression}
                   size={92}
                 />
               </div>

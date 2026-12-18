@@ -350,6 +350,34 @@ textarea,
   animation: pet-shiver 680ms ease-in-out;
 }
 
+@keyframes pet-peek-left {
+  0%,
+  100% {
+    transform: translateX(0px) rotate(26deg);
+  }
+  50% {
+    transform: translateX(5px) rotate(30deg);
+  }
+}
+
+@keyframes pet-peek-right {
+  0%,
+  100% {
+    transform: translateX(0px) rotate(-26deg);
+  }
+  50% {
+    transform: translateX(-5px) rotate(-30deg);
+  }
+}
+
+.animate-pet-peek-left {
+  animation: pet-peek-left 3.4s ease-in-out infinite;
+}
+
+.animate-pet-peek-right {
+  animation: pet-peek-right 3.4s ease-in-out infinite;
+}
+
 .animate-pet-particle {
   animation: pet-particle-up 1050ms ease-out forwards;
 }
