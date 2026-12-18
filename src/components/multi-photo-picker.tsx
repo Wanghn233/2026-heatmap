@@ -1,9 +1,13 @@
 "use client";
 
-import { useEffect, useRef } from "react";
-import { Plus, X } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { Loader2, Plus, X } from "lucide-react";
 import { uploadImageFile } from "@/lib/upload-client";
-import type { UploadImagePreset } from "@/lib/image-compress";
+import {
+  isHeicFile,
+  normalizeHeicIfNeeded,
+  type UploadImagePreset,
+} from "@/lib/image-compress";
 
 export type PhotoDraftItem =
   | {
@@ -16,6 +20,7 @@ export type PhotoDraftItem =
       localId: string;
       file: File;
       previewUrl: string;
+      converting?: boolean;
     };
 
 export function createLocalPhotoItems(files: File[]): PhotoDraftItem[] {
@@ -29,14 +34,14 @@ export function createLocalPhotoItems(files: File[]): PhotoDraftItem[] {
 
 export function revokeLocalPhotoItems(items: PhotoDraftItem[]) {
   for (const item of items) {
-    if (item.kind === "local") {
+    if (item.kind === "local" && item.previewUrl) {
       URL.revokeObjectURL(item.previewUrl);
     }
   }
 }
 
 /**
- * Uploads all locally-selected photos on submit (with WebP compression)
+ * Uploads all locally-selected photos on submit (with HEIC decoding + WebP compression)
  * and returns the ordered list of persisted media IDs.
  */
 export async function commitPhotoDrafts(
@@ -103,6 +108,8 @@ export function MultiPhotoPicker({
   disabled?: boolean;
   compact?: boolean;
 }) {
+  const [decodeError, setDecodeError] = useState<string | null>(null);
+
   // Clean up object URLs only if component unmounts with remaining local items
   const latestItemsRef = useRef(items);
   latestItemsRef.current = items;
@@ -112,29 +119,89 @@ export function MultiPhotoPicker({
     };
   }, []);
 
-  const handleSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const commitItems = (next: PhotoDraftItem[]) => {
+    latestItemsRef.current = next;
+    onChange(next);
+  };
+
+  const handleSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const fileList = e.target.files;
     if (!fileList || fileList.length === 0) return;
-    const remaining = Math.max(0, maxCount - items.length);
+    const remaining = Math.max(0, maxCount - latestItemsRef.current.length);
     if (remaining === 0) return;
 
     const picked = Array.from(fileList).slice(0, remaining);
     e.target.value = "";
-    onChange([...items, ...createLocalPhotoItems(picked)]);
+    setDecodeError(null);
+
+    const flags = await Promise.all(picked.map((file) => isHeicFile(file)));
+    const newItems: PhotoDraftItem[] = picked.map((file, idx) => ({
+      kind: "local",
+      localId: `${Date.now()}-${idx}-${Math.random().toString(36).slice(2, 8)}`,
+      file,
+      previewUrl: flags[idx] ? "" : URL.createObjectURL(file),
+      converting: flags[idx],
+    }));
+
+    commitItems([...latestItemsRef.current, ...newItems]);
+
+    newItems.forEach((draft, idx) => {
+      if (draft.kind !== "local" || !flags[idx]) return;
+      const targetLocalId = draft.localId;
+      const originalFile = draft.file;
+
+      normalizeHeicIfNeeded(originalFile)
+        .then((normalizedFile) => {
+          const current = latestItemsRef.current;
+          const exists = current.some(
+            (it) => it.kind === "local" && it.localId === targetLocalId,
+          );
+          if (!exists) return;
+
+          const previewUrl = URL.createObjectURL(normalizedFile);
+          commitItems(
+            current.map((it) => {
+              if (it.kind === "local" && it.localId === targetLocalId) {
+                if (it.previewUrl) URL.revokeObjectURL(it.previewUrl);
+                return {
+                  ...it,
+                  file: normalizedFile,
+                  previewUrl,
+                  converting: false,
+                };
+              }
+              return it;
+            }),
+          );
+        })
+        .catch((err) => {
+          const current = latestItemsRef.current;
+          commitItems(
+            current.filter(
+              (it) => !(it.kind === "local" && it.localId === targetLocalId),
+            ),
+          );
+          setDecodeError(
+            err instanceof Error
+              ? err.message
+              : "HEIC 图片解析失败，请转为 JPG/PNG 后重试",
+          );
+        });
+    });
   };
 
   const handleRemove = (index: number) => {
-    const target = items[index];
-    if (target?.kind === "local") {
+    const target = latestItemsRef.current[index];
+    if (target?.kind === "local" && target.previewUrl) {
       URL.revokeObjectURL(target.previewUrl);
     }
-    onChange(items.filter((_, i) => i !== index));
+    commitItems(latestItemsRef.current.filter((_, i) => i !== index));
   };
 
   const canAddMore = items.length < maxCount;
 
   return (
-    <div>
+    <div className="space-y-1.5">
       <div
         className={`grid gap-2 ${
           compact ? "grid-cols-4 sm:grid-cols-5" : "grid-cols-3"
@@ -143,16 +210,24 @@ export function MultiPhotoPicker({
         {items.map((item, idx) => {
           const key = item.kind === "existing" ? `ex-${item.id}` : item.localId;
           const src = item.kind === "existing" ? item.url : item.previewUrl;
+          const isConverting = item.kind === "local" && item.converting;
           return (
             <div
               key={key}
               className="relative aspect-square overflow-hidden rounded-lg border border-hairline bg-subtle"
             >
-              <img
-                src={src}
-                alt=""
-                className="h-full w-full object-cover"
-              />
+              {isConverting || !src ? (
+                <div className="flex h-full w-full flex-col items-center justify-center gap-1 text-muted">
+                  <Loader2 className="h-4 w-4 animate-spin text-accent" />
+                  <span className="text-[11px]">转换中</span>
+                </div>
+              ) : (
+                <img
+                  src={src}
+                  alt=""
+                  className="h-full w-full object-cover"
+                />
+              )}
               {!disabled && (
                 <button
                   type="button"
@@ -182,7 +257,7 @@ export function MultiPhotoPicker({
             )}
             <input
               type="file"
-              accept="image/*"
+              accept="image/*,.heic,.heif"
               multiple
               disabled={disabled}
               onChange={handleSelect}
@@ -191,6 +266,8 @@ export function MultiPhotoPicker({
           </label>
         )}
       </div>
+
+      {decodeError && <p className="text-[12px] text-warn">{decodeError}</p>}
     </div>
   );
 }

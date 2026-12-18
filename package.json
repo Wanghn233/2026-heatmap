@@ -20,6 +20,7 @@
     "@neondatabase/serverless": "^0.10.4",
     "browser-image-compression": "^2.0.2",
     "drizzle-orm": "^0.40.0",
+    "heic-to": "^1.6.7",
     "jose": "^6.0.10",
     "lucide-react": "^0.475.0",
     "lunar-javascript": "^1.7.7",
