@@ -11,6 +11,7 @@ import {
   Search,
   Trash2,
 } from "lucide-react";
+import { ImageLightbox, type LightboxImage } from "@/components/image-lightbox";
 import { LocationPicker, type GeoCoords } from "@/components/location-picker";
 import {
   MultiPhotoPicker,
@@ -90,6 +91,10 @@ export function StudioMemos({
   const [uploadProgress, setUploadProgress] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [lightbox, setLightbox] = useState<{
+    images: LightboxImage[];
+    index: number;
+  } | null>(null);
 
   useEffect(() => {
     setTodayStr(getLocalTodayYmd());
@@ -502,13 +507,28 @@ export function StudioMemos({
 
               {memo.images && memo.images.length > 0 && (
                 <div className="mt-3 grid grid-cols-3 gap-2 sm:grid-cols-4">
-                  {memo.images.map((img) => (
-                    <img
+                  {memo.images.map((img, idx) => (
+                    <button
                       key={img.id}
-                      src={img.url}
-                      alt=""
-                      className="aspect-square w-full rounded-lg border border-hairline bg-subtle object-cover"
-                    />
+                      type="button"
+                      onClick={() =>
+                        setLightbox({
+                          images: (memo.images ?? []).map((i) => ({
+                            url: i.url,
+                            caption: memo.title || undefined,
+                          })),
+                          index: idx,
+                        })
+                      }
+                      aria-label="查看大图"
+                      className="block w-full cursor-zoom-in overflow-hidden rounded-lg border border-hairline bg-subtle"
+                    >
+                      <img
+                        src={img.url}
+                        alt=""
+                        className="aspect-square w-full object-cover"
+                      />
+                    </button>
                   ))}
                 </div>
               )}
@@ -590,6 +610,15 @@ export function StudioMemos({
           ))}
         </div>
       )}
+
+      <ImageLightbox
+        images={lightbox?.images ?? []}
+        index={lightbox?.index ?? null}
+        onClose={() => setLightbox(null)}
+        onIndexChange={(next) =>
+          setLightbox((prev) => (prev ? { ...prev, index: next } : null))
+        }
+      />
     </div>
   );
 }

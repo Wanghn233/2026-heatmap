@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import {
   ArrowRightLeft,
@@ -10,24 +10,19 @@ import {
   Trash2,
 } from "lucide-react";
 import { DiaryManager, type DiaryItem } from "@/components/diary-manager";
+import {
+  ExpenseManager,
+  type ExpenseItem,
+} from "@/components/expense-manager";
 import { GanttChart, type GanttStageItem } from "@/components/gantt-chart";
 import {
   RoomManagerSheet,
   type ManagedRoom,
 } from "@/components/room-manager-sheet";
+import type { ExpensePaymentStage } from "@/db/schema";
 import { readLocalCache, writeLocalCache } from "@/lib/local-cache";
 
-export type ExpenseItem = {
-  id: number;
-  title: string;
-  category: string;
-  budgetAmount: number;
-  paidAmount: number;
-  pendingAmount: number;
-  paymentStatus: string;
-  vendorName: string | null;
-  notes: string | null;
-};
+export type { ExpenseItem };
 
 export type ChecklistItem = {
   id: number;
@@ -59,14 +54,7 @@ const TABS: { key: SubTab; label: string }[] = [
   { key: "quotes", label: "商家比价" },
 ];
 
-const EXPENSE_CATEGORIES = [
-  "硬装基装",
-  "主材",
-  "门窗定制",
-  "软装家电",
-  "设计监理",
-  "其他",
-];
+
 
 export function RenovationWorkspace({
   initialDiaries = [],
@@ -106,14 +94,7 @@ export function RenovationWorkspace({
   );
   const [roomSheetOpen, setRoomSheetOpen] = useState(false);
 
-  // Inline Expense Form
-  const [expTitle, setExpTitle] = useState("");
-  const [expCategory, setExpCategory] = useState("硬装基装");
-  const [expBudget, setExpBudget] = useState("");
-  const [expPaid, setExpPaid] = useState("");
-  const [expVendor, setExpVendor] = useState("");
-  const [savingExp, setSavingExp] = useState(false);
-  const expTitleRef = useRef<HTMLInputElement | null>(null);
+
 
   // Inline Checklist Form
   const [chkStageId, setChkStageId] = useState(
@@ -131,11 +112,7 @@ export function RenovationWorkspace({
   const [qContact, setQContact] = useState("");
   const [savingQuote, setSavingQuote] = useState(false);
 
-  useEffect(() => {
-    if (initialTab === "budget" && action === "new") {
-      expTitleRef.current?.focus();
-    }
-  }, [initialTab, action]);
+
 
   useEffect(() => {
     const cached = readLocalCache<{
@@ -155,7 +132,16 @@ export function RenovationWorkspace({
         }
       }
       if (Array.isArray(cached.rooms)) setRooms(cached.rooms);
-      if (Array.isArray(cached.expenses)) setExpenses(cached.expenses);
+      if (Array.isArray(cached.expenses)) {
+        setExpenses(
+          cached.expenses.map((e) => ({
+            ...e,
+            paidAt: e.paidAt ?? null,
+            payments: Array.isArray(e.payments) ? e.payments : [],
+            images: Array.isArray(e.images) ? e.images : [],
+          })),
+        );
+      }
       if (Array.isArray(cached.checklists)) setChecklists(cached.checklists);
       if (Array.isArray(cached.quotes)) setQuotes(cached.quotes);
       setHydrated(true);
@@ -219,7 +205,14 @@ export function RenovationWorkspace({
           pendingAmount: Number(e.pendingAmount ?? 0),
           paymentStatus: String(e.paymentStatus ?? "planned"),
           vendorName: (e.vendorName as string | null) ?? null,
+          paidAt: (e.paidAt as string | null) ?? null,
+          payments: Array.isArray(e.payments)
+            ? (e.payments as ExpensePaymentStage[])
+            : [],
           notes: (e.notes as string | null) ?? null,
+          images: Array.isArray(e.images)
+            ? (e.images as { id: number; url: string }[])
+            : [],
         })),
       );
     }
@@ -287,54 +280,7 @@ export function RenovationWorkspace({
     reloadQuotes,
   ]);
 
-  // Expense handlers
-  const handleAddExpense = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!expTitle.trim()) return;
-    const budget = Number(expBudget) || 0;
-    const paid = Number(expPaid) || 0;
-    const pending = Math.max(budget - paid, 0);
-    const paymentStatus =
-      paid === 0
-        ? "planned"
-        : budget > 0 && paid >= budget
-          ? "fully_paid"
-          : "deposit_paid";
 
-    setSavingExp(true);
-    try {
-      if (dbConnected) {
-        const res = await fetch("/api/expenses", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            title: expTitle.trim(),
-            category: expCategory,
-            budgetAmount: budget,
-            paidAmount: paid,
-            pendingAmount: pending,
-            paymentStatus,
-            vendorName: expVendor.trim() || null,
-          }),
-        });
-        if (res.ok) await reloadExpenses();
-      }
-      setExpTitle("");
-      setExpBudget("");
-      setExpPaid("");
-      setExpVendor("");
-    } finally {
-      setSavingExp(false);
-    }
-  };
-
-  const handleDeleteExpense = async (id: number) => {
-    if (!window.confirm("确定删除这条账目吗？")) return;
-    setExpenses((prev) => prev.filter((e) => e.id !== id));
-    if (dbConnected) {
-      await fetch(`/api/expenses/${id}`, { method: "DELETE" }).catch(() => {});
-    }
-  };
 
   // Checklist handlers
   const handleAddChecklist = async (e: React.FormEvent) => {
@@ -440,9 +386,7 @@ export function RenovationWorkspace({
     }
   };
 
-  const totalBudget = expenses.reduce((s, e) => s + e.budgetAmount, 0);
-  const totalPaid = expenses.reduce((s, e) => s + e.paidAmount, 0);
-  const totalPending = expenses.reduce((s, e) => s + e.pendingAmount, 0);
+
 
   return (
     <div className="space-y-5">
@@ -499,157 +443,16 @@ export function RenovationWorkspace({
         )}
 
         {tab === "budget" && (
-          <div className="space-y-5">
-            <div className="grid grid-cols-3 gap-2.5 tabular-nums">
-              <div className="rounded-xl border border-hairline bg-surface p-3.5">
-                <p className="text-[13px] text-muted">总预算</p>
-                <p className="mt-1 text-[16px] font-semibold text-ink">
-                  ¥{totalBudget.toLocaleString()}
-                </p>
-              </div>
-              <div className="rounded-xl border border-hairline bg-surface p-3.5">
-                <p className="text-[13px] text-muted">已付</p>
-                <p className="mt-1 text-[16px] font-semibold text-accent">
-                  ¥{totalPaid.toLocaleString()}
-                </p>
-              </div>
-              <div className="rounded-xl border border-hairline bg-surface p-3.5">
-                <p className="text-[13px] text-muted">待付尾款</p>
-                <p className="mt-1 text-[16px] font-semibold text-warn">
-                  ¥{totalPending.toLocaleString()}
-                </p>
-              </div>
-            </div>
-
-            {/* Inline Expense Composer Card */}
-            <form
-              onSubmit={handleAddExpense}
-              autoComplete="off"
-              className="space-y-3 rounded-xl border border-hairline bg-surface p-4"
-            >
-              <input
-                ref={expTitleRef}
-                type="text"
-                autoComplete="off"
-                data-form-type="other"
-                required
-                value={expTitle}
-                onChange={(e) => setExpTitle(e.target.value)}
-                placeholder="记一笔账，例如：阳台断桥铝封窗定金"
-                className="w-full bg-transparent text-[16px] font-medium text-ink outline-none placeholder:text-muted/70"
-              />
-
-              <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
-                <select
-                  value={expCategory}
-                  onChange={(e) => setExpCategory(e.target.value)}
-                  className="h-10 min-w-0 rounded-lg border border-hairline bg-canvas px-2.5 text-[15px] text-ink outline-none focus:border-accent"
-                >
-                  {EXPENSE_CATEGORIES.map((c) => (
-                    <option key={c} value={c}>
-                      {c}
-                    </option>
-                  ))}
-                </select>
-                <input
-                  type="text"
-                  autoComplete="nope"
-                  data-form-type="other"
-                  value={expVendor}
-                  onChange={(e) => setExpVendor(e.target.value)}
-                  placeholder="商家（选填）"
-                  className="h-10 min-w-0 rounded-lg border border-hairline bg-canvas px-3 text-[16px] text-ink outline-none focus:border-accent"
-                />
-                <input
-                  type="number"
-                  autoComplete="nope"
-                  data-form-type="other"
-                  min={0}
-                  step="0.01"
-                  value={expBudget}
-                  onChange={(e) => setExpBudget(e.target.value)}
-                  placeholder="总额（元）"
-                  className="h-10 min-w-0 rounded-lg border border-hairline bg-canvas px-3 text-[16px] text-ink outline-none focus:border-accent"
-                />
-                <input
-                  type="number"
-                  autoComplete="nope"
-                  data-form-type="other"
-                  min={0}
-                  step="0.01"
-                  value={expPaid}
-                  onChange={(e) => setExpPaid(e.target.value)}
-                  placeholder="已付（元）"
-                  className="h-10 min-w-0 rounded-lg border border-hairline bg-canvas px-3 text-[16px] text-ink outline-none focus:border-accent"
-                />
-              </div>
-
-              <div className="flex items-center justify-between border-t border-hairline pt-3">
-                <span className="text-[13px] text-muted tabular-nums">
-                  共 {expenses.length} 笔账目
-                </span>
-                <button
-                  type="submit"
-                  disabled={savingExp || !expTitle.trim()}
-                  className="h-9 shrink-0 whitespace-nowrap rounded-lg bg-accent px-4 text-[13px] font-medium text-white transition-opacity duration-150 disabled:opacity-40"
-                >
-                  {savingExp ? "保存中..." : "保存账目"}
-                </button>
-              </div>
-            </form>
-
-            {!hydrated ? (
-              <div className="divide-y divide-hairline rounded-xl border border-hairline bg-surface px-4">
-                {[1, 2, 3].map((n) => (
-                  <div key={n} className="space-y-2 py-3.5">
-                    <div className="h-4 w-1/2 animate-pulse rounded bg-subtle" />
-                    <div className="h-3 w-1/3 animate-pulse rounded bg-subtle" />
-                  </div>
-                ))}
-              </div>
-            ) : expenses.length === 0 ? (
-              <div className="rounded-xl border border-hairline bg-surface p-8 text-center text-[13px] text-muted">
-                暂无账目记录
-              </div>
-            ) : (
-              <div className="divide-y divide-hairline rounded-xl border border-hairline bg-surface px-4">
-                {expenses.map((e) => (
-                  <div
-                    key={e.id}
-                    className="flex items-center justify-between gap-3 py-3.5"
-                  >
-                    <div className="min-w-0 flex-1">
-                      <p className="truncate text-[15px] font-medium text-ink">
-                        {e.title}
-                      </p>
-                      <p className="mt-0.5 text-[13px] text-muted">
-                        {e.category}
-                        {e.vendorName ? ` · ${e.vendorName}` : ""}
-                      </p>
-                    </div>
-                    <div className="flex items-center gap-2">
-                      <div className="shrink-0 text-right tabular-nums">
-                        <p className="text-[15px] font-semibold text-ink">
-                          已付 ¥{e.paidAmount.toLocaleString()}
-                        </p>
-                        <p className="text-[13px] text-muted">
-                          尾款 ¥{e.pendingAmount.toLocaleString()}
-                        </p>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => handleDeleteExpense(e.id)}
-                        aria-label="删除账目"
-                        className="flex h-8 w-8 items-center justify-center rounded-md text-muted hover:bg-subtle hover:text-warn"
-                      >
-                        <Trash2 className="h-4 w-4" />
-                      </button>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
+          <ExpenseManager
+            expenses={expenses}
+            autoFocusNew={initialTab === "budget" && action === "new"}
+            loading={!hydrated}
+            dbConnected={dbConnected}
+            onChanged={reloadExpenses}
+            onDeleteLocal={(id) =>
+              setExpenses((prev) => prev.filter((e) => e.id !== id))
+            }
+          />
         )}
 
         {tab === "checklists" && (

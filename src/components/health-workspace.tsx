@@ -11,6 +11,7 @@ import {
   Trash2,
   Users,
 } from "lucide-react";
+import { ImageLightbox, type LightboxImage } from "@/components/image-lightbox";
 import { LocationPicker, type GeoCoords } from "@/components/location-picker";
 import {
   MultiPhotoPicker,
@@ -154,6 +155,10 @@ export function HealthWorkspace({
   const [savingMeal, setSavingMeal] = useState(false);
   const [mealError, setMealError] = useState<string | null>(null);
   const mealNoteRef = useRef<HTMLInputElement | null>(null);
+  const [lightbox, setLightbox] = useState<{
+    images: LightboxImage[];
+    index: number;
+  } | null>(null);
 
   // Inline Weight Composer State
   const [wKg, setWKg] = useState("");
@@ -698,11 +703,30 @@ export function HealthWorkspace({
                         className="overflow-hidden rounded-xl border border-hairline bg-surface"
                       >
                         {meal.images.length === 1 && (
-                          <img
-                            src={meal.images[0].url}
-                            alt={meal.note || MEAL_TYPE_LABELS[meal.mealType]}
-                            className="aspect-[4/3] w-full border-b border-hairline bg-subtle object-cover"
-                          />
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setLightbox({
+                                images: [
+                                  {
+                                    url: meal.images[0].url,
+                                    caption:
+                                      meal.note ||
+                                      MEAL_TYPE_LABELS[meal.mealType],
+                                  },
+                                ],
+                                index: 0,
+                              })
+                            }
+                            aria-label="查看大图"
+                            className="block w-full cursor-zoom-in overflow-hidden border-b border-hairline bg-subtle"
+                          >
+                            <img
+                              src={meal.images[0].url}
+                              alt={meal.note || MEAL_TYPE_LABELS[meal.mealType]}
+                              className="aspect-[4/3] w-full object-cover"
+                            />
+                          </button>
                         )}
                         {meal.images.length > 1 && (
                           <div
@@ -712,13 +736,30 @@ export function HealthWorkspace({
                                 : "grid-cols-3"
                             }`}
                           >
-                            {meal.images.map((img) => (
-                              <img
+                            {meal.images.map((img, idx) => (
+                              <button
                                 key={img.id}
-                                src={img.url}
-                                alt=""
-                                className="aspect-square w-full bg-subtle object-cover"
-                              />
+                                type="button"
+                                onClick={() =>
+                                  setLightbox({
+                                    images: meal.images.map((i) => ({
+                                      url: i.url,
+                                      caption:
+                                        meal.note ||
+                                        MEAL_TYPE_LABELS[meal.mealType],
+                                    })),
+                                    index: idx,
+                                  })
+                                }
+                                aria-label="查看大图"
+                                className="block w-full cursor-zoom-in overflow-hidden bg-subtle"
+                              >
+                                <img
+                                  src={img.url}
+                                  alt=""
+                                  className="aspect-square w-full object-cover"
+                                />
+                              </button>
                             ))}
                           </div>
                         )}
@@ -997,6 +1038,15 @@ export function HealthWorkspace({
           )}
         </div>
       )}
+
+      <ImageLightbox
+        images={lightbox?.images ?? []}
+        index={lightbox?.index ?? null}
+        onClose={() => setLightbox(null)}
+        onIndexChange={(next) =>
+          setLightbox((prev) => (prev ? { ...prev, index: next } : null))
+        }
+      />
     </div>
   );
 }

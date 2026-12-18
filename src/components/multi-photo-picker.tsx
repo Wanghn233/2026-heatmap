@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { Loader2, Plus, X } from "lucide-react";
+import { ImageLightbox } from "@/components/image-lightbox";
 import { uploadImageFile } from "@/lib/upload-client";
 import {
   isHeicFile,
@@ -48,7 +49,7 @@ export async function commitPhotoDrafts(
   items: PhotoDraftItem[],
   options: {
     preset: UploadImagePreset;
-    category: "site_photo" | "hidden_work" | "memo_image" | "meal_photo";
+    category: "site_photo" | "hidden_work" | "contract" | "memo_image" | "meal_photo";
     isPublic: boolean;
     stageId?: number | null;
     roomId?: number | null;
@@ -109,6 +110,7 @@ export function MultiPhotoPicker({
   compact?: boolean;
 }) {
   const [decodeError, setDecodeError] = useState<string | null>(null);
+  const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
 
   // Clean up object URLs only if component unmounts with remaining local items
   const latestItemsRef = useRef(items);
@@ -222,11 +224,18 @@ export function MultiPhotoPicker({
                   <span className="text-[11px]">转换中</span>
                 </div>
               ) : (
-                <img
-                  src={src}
-                  alt=""
-                  className="h-full w-full object-cover"
-                />
+                <button
+                  type="button"
+                  onClick={() => setLightboxIndex(idx)}
+                  aria-label="查看大图"
+                  className="block h-full w-full cursor-zoom-in"
+                >
+                  <img
+                    src={src}
+                    alt=""
+                    className="h-full w-full object-cover"
+                  />
+                </button>
               )}
               {!disabled && (
                 <button
@@ -268,6 +277,17 @@ export function MultiPhotoPicker({
       </div>
 
       {decodeError && <p className="text-[12px] text-warn">{decodeError}</p>}
+
+      <ImageLightbox
+        images={items
+          .map((item) => ({
+            url: item.kind === "existing" ? item.url : item.previewUrl,
+          }))
+          .filter((img) => Boolean(img.url))}
+        index={lightboxIndex}
+        onClose={() => setLightboxIndex(null)}
+        onIndexChange={setLightboxIndex}
+      />
     </div>
   );
 }

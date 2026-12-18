@@ -3,11 +3,16 @@
 import { useMemo, useState } from "react";
 import { MapPin } from "lucide-react";
 import { BottomSheet } from "@/components/bottom-sheet";
+import { ImageLightbox, type LightboxImage } from "@/components/image-lightbox";
 import type { DemoDiary } from "@/lib/demo-data";
 
 export function PublicDiaryFeed({ diaries }: { diaries: DemoDiary[] }) {
   const [selectedRoom, setSelectedRoom] = useState<string>("全部");
   const [activeDiary, setActiveDiary] = useState<DemoDiary | null>(null);
+  const [lightbox, setLightbox] = useState<{
+    images: LightboxImage[];
+    index: number;
+  } | null>(null);
 
   const rooms = useMemo(() => {
     const unique = Array.from(new Set(diaries.map((d) => d.roomName)));
@@ -86,16 +91,32 @@ export function PublicDiaryFeed({ diaries }: { diaries: DemoDiary[] }) {
 
               {entry.images.length > 0 && (
                 <div className="grid grid-cols-1 gap-2.5 pt-1 sm:grid-cols-2">
-                  {entry.images.map((img) => (
+                  {entry.images.map((img, idx) => (
                     <figure
                       key={img.url}
                       className="overflow-hidden rounded-lg border border-hairline bg-subtle"
                     >
-                      <img
-                        src={img.url}
-                        alt={img.caption}
-                        className="aspect-[16/10] w-full object-cover"
-                      />
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setLightbox({
+                            images: entry.images.map((i) => ({
+                              url: i.url,
+                              caption: i.caption || entry.title,
+                            })),
+                            index: idx,
+                          });
+                        }}
+                        aria-label="查看大图"
+                        className="block w-full cursor-zoom-in"
+                      >
+                        <img
+                          src={img.url}
+                          alt={img.caption}
+                          className="aspect-[16/10] w-full object-cover"
+                        />
+                      </button>
                     </figure>
                   ))}
                 </div>
@@ -120,13 +141,28 @@ export function PublicDiaryFeed({ diaries }: { diaries: DemoDiary[] }) {
             <p className="max-w-[65ch] whitespace-pre-line text-[15px] leading-relaxed text-ink">
               {activeDiary.content}
             </p>
-            {activeDiary.images.map((img) => (
+            {activeDiary.images.map((img, idx) => (
               <figure key={img.url} className="space-y-1.5">
-                <img
-                  src={img.url}
-                  alt={img.caption}
-                  className="w-full rounded-lg border border-hairline object-cover"
-                />
+                <button
+                  type="button"
+                  onClick={() =>
+                    setLightbox({
+                      images: activeDiary.images.map((i) => ({
+                        url: i.url,
+                        caption: i.caption || activeDiary.title,
+                      })),
+                      index: idx,
+                    })
+                  }
+                  aria-label="查看大图"
+                  className="block w-full cursor-zoom-in overflow-hidden rounded-lg border border-hairline"
+                >
+                  <img
+                    src={img.url}
+                    alt={img.caption}
+                    className="w-full object-cover"
+                  />
+                </button>
                 <figcaption className="text-[13px] text-muted">
                   {img.caption}
                 </figcaption>
@@ -135,6 +171,15 @@ export function PublicDiaryFeed({ diaries }: { diaries: DemoDiary[] }) {
           </div>
         )}
       </BottomSheet>
+
+      <ImageLightbox
+        images={lightbox?.images ?? []}
+        index={lightbox?.index ?? null}
+        onClose={() => setLightbox(null)}
+        onIndexChange={(next) =>
+          setLightbox((prev) => (prev ? { ...prev, index: next } : null))
+        }
+      />
     </div>
   );
 }

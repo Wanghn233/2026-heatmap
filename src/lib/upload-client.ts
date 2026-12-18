@@ -17,7 +17,7 @@ export async function uploadImageFile(
   rawFile: File,
   options: {
     preset?: UploadImagePreset;
-    category: "site_photo" | "hidden_work" | "memo_image" | "meal_photo";
+    category: "site_photo" | "hidden_work" | "contract" | "memo_image" | "meal_photo";
     isPublic: boolean;
     stageId?: number | null;
     roomId?: number | null;

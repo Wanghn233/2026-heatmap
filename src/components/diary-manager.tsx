@@ -12,6 +12,7 @@ import {
   Trash2,
   X,
 } from "lucide-react";
+import { ImageLightbox, type LightboxImage } from "@/components/image-lightbox";
 import { LocationPicker, type GeoCoords } from "@/components/location-picker";
 import {
   MultiPhotoPicker,
@@ -96,6 +97,10 @@ export function DiaryManager({
   const [saving, setSaving] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [lightbox, setLightbox] = useState<{
+    images: LightboxImage[];
+    index: number;
+  } | null>(null);
 
   const formRef = useRef<HTMLFormElement | null>(null);
   const titleInputRef = useRef<HTMLInputElement | null>(null);
@@ -596,13 +601,28 @@ export function DiaryManager({
 
               {diary.images.length > 0 && (
                 <div className="mt-3 grid grid-cols-3 gap-2 sm:grid-cols-4">
-                  {diary.images.map((img) => (
-                    <img
+                  {diary.images.map((img, idx) => (
+                    <button
                       key={img.id}
-                      src={img.url}
-                      alt={img.caption || diary.title}
-                      className="aspect-square w-full rounded-lg border border-hairline bg-subtle object-cover"
-                    />
+                      type="button"
+                      onClick={() =>
+                        setLightbox({
+                          images: diary.images.map((i) => ({
+                            url: i.url,
+                            caption: i.caption || diary.title,
+                          })),
+                          index: idx,
+                        })
+                      }
+                      aria-label="查看大图"
+                      className="block w-full cursor-zoom-in overflow-hidden rounded-lg border border-hairline bg-subtle"
+                    >
+                      <img
+                        src={img.url}
+                        alt={img.caption || diary.title}
+                        className="aspect-square w-full object-cover"
+                      />
+                    </button>
                   ))}
                 </div>
               )}
@@ -610,6 +630,15 @@ export function DiaryManager({
           ))}
         </div>
       )}
+
+      <ImageLightbox
+        images={lightbox?.images ?? []}
+        index={lightbox?.index ?? null}
+        onClose={() => setLightbox(null)}
+        onIndexChange={(next) =>
+          setLightbox((prev) => (prev ? { ...prev, index: next } : null))
+        }
+      />
     </div>
   );
 }

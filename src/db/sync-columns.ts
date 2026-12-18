@@ -39,6 +39,9 @@ const STATEMENTS = [
     created_at timestamp with time zone NOT NULL DEFAULT now()
   )`,
   `CREATE INDEX IF NOT EXISTS item_comments_target_idx ON item_comments (target_type, target_id, created_at)`,
+  `ALTER TABLE expenses ADD COLUMN IF NOT EXISTS payments jsonb NOT NULL DEFAULT '[]'::jsonb`,
+  `ALTER TABLE media_assets ADD COLUMN IF NOT EXISTS expense_id integer`,
+  `CREATE INDEX IF NOT EXISTS media_assets_expense_idx ON media_assets (expense_id)`,
 ];
 
 async function main() {

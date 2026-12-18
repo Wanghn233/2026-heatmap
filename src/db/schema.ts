@@ -206,6 +206,7 @@ export const mediaAssets = pgTable(
       onDelete: "set null",
     }),
     mealId: integer("meal_id"), // 关联三餐打卡（一对多多图）
+    expenseId: integer("expense_id"), // 关联装修记账（一对多多图凭证）
     quoteId: integer("quote_id").references(() => vendorQuotes.id, {
       onDelete: "set null",
     }),
@@ -218,6 +219,7 @@ export const mediaAssets = pgTable(
     index("media_assets_diary_idx").on(table.diaryId),
     index("media_assets_memo_idx").on(table.memoId),
     index("media_assets_meal_idx").on(table.mealId),
+    index("media_assets_expense_idx").on(table.expenseId),
     index("media_assets_category_public_idx").on(
       table.category,
       table.isPublic,
@@ -228,6 +230,15 @@ export const mediaAssets = pgTable(
 // ---------------------------------------------------------------------------
 // 7. 装修预算与账目表
 // ---------------------------------------------------------------------------
+export type ExpensePaymentStage = {
+  id: string;
+  label: string;
+  amount: number;
+  paidAt: string;
+  status: "paid" | "planned";
+  note?: string;
+};
+
 export const expenses = pgTable(
   "expenses",
   {
@@ -255,6 +266,10 @@ export const expenses = pgTable(
     paymentStatus: text("payment_status").notNull().default("planned"), // 'planned' | 'deposit_paid' | 'fully_paid'
     vendorName: text("vendor_name"),
     paidAt: date("paid_at"),
+    payments: jsonb("payments")
+      .$type<ExpensePaymentStage[]>()
+      .notNull()
+      .default(sql`'[]'::jsonb`),
     notes: text("notes"),
     isPublic: boolean("is_public").notNull().default(false),
     createdAt: timestamp("created_at", { withTimezone: true })
