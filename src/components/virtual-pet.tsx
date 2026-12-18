@@ -14,6 +14,10 @@ import {
   X,
 } from "lucide-react";
 import { BottomSheet } from "@/components/bottom-sheet";
+import {
+  PetSpriteCanvas,
+  type WingActivityMode,
+} from "@/components/pet-sprite-canvas";
 import { useStudioUser } from "@/components/studio-user-context";
 import { readLocalCache, writeLocalCache } from "@/lib/local-cache";
 import {
@@ -42,6 +46,54 @@ type PetSnapshot = {
   pet: PetPayload | null;
   logs: PetLogItem[];
 };
+
+type PetMotion =
+  | "idle"
+  | "bounce"
+  | "hop"
+  | "twirl"
+  | "tilt"
+  | "wiggle"
+  | "flap_burst"
+  | "doze"
+  | "shiver";
+
+type Particle = {
+  id: number;
+  text: string;
+  dx: number;
+  delayMs: number;
+};
+
+const MOTION_DURATION_MS: Record<Exclude<PetMotion, "idle">, number> = {
+  bounce: 560,
+  hop: 960,
+  twirl: 1020,
+  tilt: 1500,
+  wiggle: 900,
+  flap_burst: 1300,
+  doze: 2250,
+  shiver: 720,
+};
+
+const MOTION_CLASS: Record<PetMotion, string> = {
+  idle: "",
+  bounce: "animate-pet-bounce",
+  hop: "animate-pet-hop",
+  twirl: "animate-pet-twirl",
+  tilt: "animate-pet-tilt",
+  wiggle: "animate-pet-wiggle",
+  flap_burst: "animate-pet-flap-burst",
+  doze: "animate-pet-doze",
+  shiver: "animate-pet-shiver",
+};
+
+const DRAG_LINES = [
+  "哇呀呀飞起来啦~",
+  "轻一点拎我呀~",
+  "要去新地方玩吗？",
+  "呼呼~风好舒服！",
+];
 
 function clampY(y: number, vh: number): number {
   const maxY = Math.max(TOP_SAFE, vh - BOTTOM_SAFE - PET_SIZE);
@@ -78,21 +130,26 @@ export function VirtualPet() {
     y: 300,
   });
   const [isDragging, setIsDragging] = useState(false);
+  const [dragTilt, setDragTilt] = useState(0);
   const dragRef = useRef<{
     pointerId: number;
     startX: number;
     startY: number;
     origX: number;
     origY: number;
+    lastX: number;
     moved: boolean;
   } | null>(null);
 
-  // Visual feedback state
+  // Visual feedback & mini-action state
   const [speech, setSpeech] = useState<string | null>(null);
-  const [bouncing, setBouncing] = useState(false);
-  const [particleKey, setParticleKey] = useState(0);
-  const [particleText, setParticleText] = useState("💙");
+  const [motion, setMotion] = useState<PetMotion>("idle");
+  const [sheetMotion, setSheetMotion] = useState<PetMotion>("idle");
+  const [particles, setParticles] = useState<Particle[]>([]);
   const speechTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const motionTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const sheetMotionTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const particleSeqRef = useRef(0);
 
   // Interaction & rename state
   const [acting, setActing] = useState<string | null>(null);
@@ -112,14 +169,53 @@ export function VirtualPet() {
     }, durationMs);
   }, []);
 
-  const triggerBounce = useCallback((emoji = "💙") => {
-    setBouncing(false);
-    setParticleText(emoji);
-    requestAnimationFrame(() => {
-      setBouncing(true);
-      setParticleKey((k) => k + 1);
+  const emitParticles = useCallback((emojis: string[]) => {
+    const batch: Particle[] = emojis.map((text, idx) => {
+      particleSeqRef.current += 1;
+      const spread =
+        emojis.length === 1
+          ? 0
+          : (idx - (emojis.length - 1) / 2) * 16 + (Math.random() * 6 - 3);
+      return {
+        id: particleSeqRef.current,
+        text,
+        dx: Math.round(spread),
+        delayMs: idx * 90,
+      };
     });
-    setTimeout(() => setBouncing(false), 450);
+    setParticles((prev) => [...prev.slice(-6), ...batch]);
+    setTimeout(() => {
+      const ids = new Set(batch.map((p) => p.id));
+      setParticles((prev) => prev.filter((p) => !ids.has(p.id)));
+    }, 1350);
+  }, []);
+
+  const playMotion = useCallback(
+    (next: Exclude<PetMotion, "idle">, emojis?: string[]) => {
+      setMotion("idle");
+      requestAnimationFrame(() => {
+        setMotion(next);
+      });
+      if (emojis && emojis.length > 0) {
+        emitParticles(emojis);
+      }
+      if (motionTimerRef.current) clearTimeout(motionTimerRef.current);
+      motionTimerRef.current = setTimeout(() => {
+        setMotion("idle");
+      }, MOTION_DURATION_MS[next]);
+    },
+    [emitParticles],
+  );
+
+  const playSheetMotion = useCallback((next: Exclude<PetMotion, "idle">) => {
+    setSheetMotion("idle");
+    requestAnimationFrame(() => {
+      setSheetMotion(next);
+    });
+    if (sheetMotionTimerRef.current) clearTimeout(sheetMotionTimerRef.current);
+    sheetMotionTimerRef.current = setTimeout(() => {
+      setSheetMotion("idle");
+    }, MOTION_DURATION_MS[next]);
   }, []);
 
   const computeSnappedCoords = useCallback(
@@ -209,13 +305,6 @@ export function VirtualPet() {
     }
     fetchPet();
 
-    const handleResize = () => {
-      setCoords((prev) => {
-        const vh = Math.max(window.innerHeight, 1);
-        const yRatio = prev.y / vh;
-        return computeSnappedCoords(side, yRatio, hidden);
-      });
-    };
     const handleVisibility = () => {
       if (document.visibilityState === "visible") {
         fetchPet();
@@ -225,14 +314,15 @@ export function VirtualPet() {
       fetchPet();
     };
 
-    window.addEventListener("resize", handleResize);
     document.addEventListener("visibilitychange", handleVisibility);
     window.addEventListener("pet:refresh", handleCustomRefresh);
     return () => {
-      window.removeEventListener("resize", handleResize);
       document.removeEventListener("visibilitychange", handleVisibility);
       window.removeEventListener("pet:refresh", handleCustomRefresh);
       if (speechTimerRef.current) clearTimeout(speechTimerRef.current);
+      if (motionTimerRef.current) clearTimeout(motionTimerRef.current);
+      if (sheetMotionTimerRef.current)
+        clearTimeout(sheetMotionTimerRef.current);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -250,6 +340,48 @@ export function VirtualPet() {
     return () => window.removeEventListener("resize", onResize);
   }, [mounted, side, hidden, computeSnappedCoords]);
 
+  // Idle random mini-action loop (every 4.8s - 8.8s)
+  useEffect(() => {
+    if (!mounted || !pet || hidden || isDragging || sheetOpen) return;
+
+    let timer: ReturnType<typeof setTimeout>;
+    const scheduleNext = () => {
+      const waitMs = 4800 + Math.random() * 4000;
+      timer = setTimeout(() => {
+        if (document.visibilityState === "visible") {
+          if (pet.visualMood === "sick") {
+            playMotion("shiver", ["💫"]);
+          } else if (pet.visualMood === "hungry") {
+            if (Math.random() < 0.6) {
+              playMotion("shiver", ["🍽️"]);
+            } else {
+              playMotion("doze", ["💧"]);
+            }
+          } else {
+            const roll = Math.random();
+            if (roll < 0.22) {
+              playMotion("flap_burst", ["✨", "🌟"]);
+            } else if (roll < 0.42) {
+              playMotion("hop", ["♪"]);
+            } else if (roll < 0.58) {
+              playMotion("twirl", ["✨", "💙"]);
+            } else if (roll < 0.75) {
+              playMotion("tilt", ["💙"]);
+            } else if (roll < 0.89) {
+              playMotion("wiggle", ["💕"]);
+            } else {
+              playMotion("doze", ["zZz"]);
+            }
+          }
+        }
+        scheduleNext();
+      }, waitMs);
+    };
+
+    scheduleNext();
+    return () => clearTimeout(timer);
+  }, [mounted, pet, hidden, isDragging, sheetOpen, playMotion]);
+
   const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     if (e.button !== 0 && e.pointerType === "mouse") return;
     e.currentTarget.setPointerCapture(e.pointerId);
@@ -259,6 +391,7 @@ export function VirtualPet() {
       startY: e.clientY,
       origX: coords.x,
       origY: coords.y,
+      lastX: e.clientX,
       moved: false,
     };
   };
@@ -271,9 +404,23 @@ export function VirtualPet() {
     if (!d.moved && Math.hypot(dx, dy) >= 6) {
       d.moved = true;
       setIsDragging(true);
-      setSpeech(null);
+      setMotion("idle");
+      if (Math.random() < 0.45) {
+        showSpeech(
+          DRAG_LINES[Math.floor(Math.random() * DRAG_LINES.length)],
+          2200,
+        );
+      } else {
+        setSpeech(null);
+      }
     }
     if (d.moved) {
+      const vx = e.clientX - d.lastX;
+      d.lastX = e.clientX;
+      // Tilt gently opposite to horizontal motion for lively physics feel
+      const nextTilt = Math.max(-22, Math.min(22, -vx * 1.35));
+      setDragTilt((prev) => prev * 0.55 + nextTilt * 0.45);
+
       const vw = window.innerWidth;
       const vh = window.innerHeight;
       const nx = Math.max(-16, Math.min(vw - PET_SIZE + 16, d.origX + dx));
@@ -290,6 +437,8 @@ export function VirtualPet() {
       e.currentTarget.releasePointerCapture(e.pointerId);
     }
 
+    setDragTilt(0);
+
     if (!d.moved) {
       setIsDragging(false);
       if (hidden) {
@@ -298,7 +447,7 @@ export function VirtualPet() {
         setHidden(false);
         setCoords(nextCoords);
         savePos(side, nextCoords.y, false);
-        triggerBounce("✨");
+        playMotion("hop", ["✨", "💙"]);
         if (pet) {
           showSpeech(
             pickPetSpeech(
@@ -312,7 +461,7 @@ export function VirtualPet() {
         return;
       }
 
-      triggerBounce("💙");
+      playMotion("bounce", ["💙"]);
       setFeedback(null);
       setSheetOpen(true);
       fetchPet();
@@ -332,6 +481,7 @@ export function VirtualPet() {
     setHidden(nextHidden);
     setCoords({ x: snappedX, y: snappedY });
     savePos(nextSide, snappedY, nextHidden);
+    playMotion("bounce", ["✨"]);
     if (pet) {
       showSpeech(
         pickPetSpeech(
@@ -383,7 +533,19 @@ export function VirtualPet() {
           });
         }
         setFeedback({ type: "ok", text: data.message || "互动成功" });
-        triggerBounce(action === "clean" ? "🫧" : action === "cure_lotus" ? "🪷" : "💙");
+        if (action === "pat") {
+          playMotion("wiggle", ["💙", "💕", "✨"]);
+          playSheetMotion("wiggle");
+        } else if (action === "clean") {
+          playMotion("twirl", ["🫧", "🫧", "✨", "🫧"]);
+          playSheetMotion("twirl");
+        } else if (action === "feed_dew") {
+          playMotion("hop", ["🍯", "✨", "💙"]);
+          playSheetMotion("hop");
+        } else {
+          playMotion("flap_burst", ["🪷", "✨", "🌟"]);
+          playSheetMotion("flap_burst");
+        }
       }
     } catch {
       setFeedback({ type: "err", text: "网络开小差了，请重试" });
@@ -452,6 +614,44 @@ export function VirtualPet() {
             dot: null,
           };
 
+  const resolveWingMode = (
+    activeMotion: PetMotion,
+    dragging: boolean,
+  ): WingActivityMode => {
+    if (dragging) return "frantic";
+    if (
+      activeMotion === "flap_burst" ||
+      activeMotion === "hop" ||
+      activeMotion === "twirl" ||
+      activeMotion === "wiggle" ||
+      activeMotion === "bounce"
+    ) {
+      return "excited";
+    }
+    if (pet.visualMood === "sick") return "sick";
+    if (pet.visualMood === "hungry" || activeMotion === "doze") return "tired";
+    return "idle";
+  };
+
+  const floatingWingMode = resolveWingMode(motion, isDragging);
+  const sheetWingMode = resolveWingMode(sheetMotion, false);
+
+  const activeBodyClass =
+    motion !== "idle"
+      ? MOTION_CLASS[motion]
+      : isDragging
+        ? ""
+        : pet.visualMood === "normal"
+          ? "animate-pet-float"
+          : "animate-pet-droop";
+
+  const sheetBodyClass =
+    sheetMotion !== "idle"
+      ? MOTION_CLASS[sheetMotion]
+      : pet.visualMood === "normal"
+        ? "animate-pet-float"
+        : "animate-pet-droop";
+
   return (
     <>
       {/* Draggable floating 2D pet */}
@@ -471,7 +671,7 @@ export function VirtualPet() {
         }}
         style={{
           transform: `translate3d(${coords.x}px, ${coords.y}px, 0) scale(${
-            isDragging ? 1.07 : 1
+            isDragging ? 1.08 : 1
           })`,
           width: PET_SIZE,
           height: PET_SIZE,
@@ -483,7 +683,7 @@ export function VirtualPet() {
         } ${hidden ? "opacity-80" : "opacity-100"}`}
       >
         {/* Speech bubble */}
-        {speech && !hidden && !isDragging && (
+        {speech && !hidden && (
           <div
             className={`pointer-events-none absolute -top-2 w-max max-w-[190px] -translate-y-full rounded-2xl border border-sky-200/80 bg-surface/95 px-3 py-1.5 text-[12px] leading-snug text-ink shadow-md backdrop-blur-md dark:border-sky-500/30 ${
               side === "right" ? "right-0" : "left-0"
@@ -493,42 +693,49 @@ export function VirtualPet() {
           </div>
         )}
 
-        {/* Rising particle */}
-        {particleKey > 0 && (
+        {/* Multi-particle burst */}
+        {particles.map((p) => (
           <span
-            key={particleKey}
+            key={p.id}
             aria-hidden="true"
-            className="animate-pet-particle pointer-events-none absolute top-1 left-1/2 text-[18px]"
+            style={
+              {
+                "--px": `${p.dx}px`,
+                animationDelay: `${p.delayMs}ms`,
+              } as React.CSSProperties
+            }
+            className="animate-pet-particle pointer-events-none absolute top-0 left-1/2 z-20 text-[16px]"
           >
-            {particleText}
+            {p.text}
           </span>
-        )}
+        ))}
 
         {/* Status attention dot */}
         {moodMeta.dot && !hidden && (
           <span
             aria-hidden="true"
-            className={`absolute top-1.5 right-1.5 z-10 h-2.5 w-2.5 rounded-full ring-2 ring-surface ${moodMeta.dot} animate-pulse`}
+            className={`absolute top-1 right-1 z-10 h-2.5 w-2.5 rounded-full ring-2 ring-surface ${moodMeta.dot} animate-pulse`}
           />
         )}
 
-        {/* Sprite image */}
+        {/* Physics tilt wrapper + mini-action wrapper + live wing-flap canvas */}
         <div
-          className={`h-full w-full ${
-            bouncing
-              ? "animate-pet-bounce"
-              : pet.visualMood === "normal"
-                ? "animate-pet-float"
-                : "animate-pet-droop"
-          }`}
+          style={{
+            transform: `rotate(${dragTilt.toFixed(1)}deg)`,
+            transition: isDragging ? "transform 80ms linear" : "transform 280ms ease-out",
+          }}
+          className="h-full w-full"
         >
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img
-            src={pet.spriteUrl}
-            alt={pet.name}
-            draggable={false}
-            className="h-full w-full object-contain drop-shadow-[0_6px_12px_rgba(30,100,190,0.22)]"
-          />
+          <div className={`h-full w-full ${activeBodyClass}`}>
+            <PetSpriteCanvas
+              src={pet.spriteUrl}
+              alt={pet.name}
+              stage={pet.stageInfo.stage}
+              mood={pet.visualMood}
+              wingMode={floatingWingMode}
+              size={PET_SIZE}
+            />
+          </div>
         </div>
       </div>
 
@@ -545,18 +752,34 @@ export function VirtualPet() {
           {/* Hero Card */}
           <div className="relative overflow-hidden rounded-2xl border border-sky-200/70 bg-gradient-to-b from-sky-50/90 via-surface to-surface p-4 dark:border-sky-500/20 dark:from-sky-950/35 dark:via-surface dark:to-surface">
             <div className="flex items-center gap-4">
-              <div className="relative flex h-[104px] w-[104px] shrink-0 items-center justify-center rounded-2xl bg-sky-100/60 dark:bg-sky-900/25">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img
-                  src={pet.spriteUrl}
-                  alt={pet.name}
-                  className={`h-[96px] w-[96px] object-contain drop-shadow-[0_6px_12px_rgba(30,100,190,0.22)] ${
-                    pet.visualMood === "normal"
-                      ? "animate-pet-float"
-                      : "animate-pet-droop"
-                  }`}
-                />
-              </div>
+              <button
+                type="button"
+                aria-label="戳一戳花宝"
+                onClick={() => {
+                  const pool: Array<Exclude<PetMotion, "idle">> = [
+                    "wiggle",
+                    "hop",
+                    "twirl",
+                    "tilt",
+                    "flap_burst",
+                  ];
+                  playSheetMotion(
+                    pool[Math.floor(Math.random() * pool.length)],
+                  );
+                }}
+                className="relative flex h-[108px] w-[108px] shrink-0 items-center justify-center rounded-2xl bg-sky-100/60 transition active:scale-95 dark:bg-sky-900/25"
+              >
+                <div className={sheetBodyClass}>
+                  <PetSpriteCanvas
+                    src={pet.spriteUrl}
+                    alt={pet.name}
+                    stage={pet.stageInfo.stage}
+                    mood={pet.visualMood}
+                    wingMode={sheetWingMode}
+                    size={96}
+                  />
+                </div>
+              </button>
 
               <div className="min-w-0 flex-1 space-y-2">
                 {/* Name & rename */}
