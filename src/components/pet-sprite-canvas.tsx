@@ -105,7 +105,208 @@ const STAGE_FACE_RIGS: Record<PetStageNum, StageFaceRig> = {
   },
 };
 
+type MaskShape =
+  | { kind: "ellipse"; x1: number; y1: number; x2: number; y2: number }
+  | { kind: "poly"; pts: ReadonlyArray<readonly [number, number]> };
+
+// Visually verified 320x320 foreground masks (head + hair + twin-tails + arms + wand + body)
+// so wing flapping NEVER pulls, stretches, or tears hair, hood, arms, or wand.
+const FOREGROUND_MASKS: Record<string, ReadonlyArray<MaskShape>> = {
+  "2_normal": [
+    { kind: "poly", pts: [[0, 0], [320, 0], [320, 162], [0, 162]] },
+    { kind: "ellipse", x1: 64, y1: 40, x2: 256, y2: 210 },
+    { kind: "poly", pts: [[74, 184], [118, 194], [116, 224], [80, 214]] },
+    { kind: "poly", pts: [[246, 184], [202, 194], [204, 224], [240, 214]] },
+    { kind: "poly", pts: [[108, 190], [212, 190], [212, 320], [108, 320]] },
+  ],
+  "2_hungry": [
+    { kind: "poly", pts: [[0, 0], [320, 0], [320, 166], [0, 166]] },
+    { kind: "ellipse", x1: 64, y1: 40, x2: 256, y2: 212 },
+    { kind: "poly", pts: [[108, 192], [212, 192], [212, 320], [108, 320]] },
+  ],
+  "2_sick": [
+    { kind: "poly", pts: [[0, 0], [320, 0], [320, 196], [0, 196]] },
+    { kind: "ellipse", x1: 64, y1: 40, x2: 256, y2: 214 },
+    { kind: "poly", pts: [[108, 194], [212, 194], [212, 320], [108, 320]] },
+  ],
+  "3_normal": [
+    {
+      kind: "poly",
+      pts: [
+        [42, 0], [260, 0], [266, 118], [264, 170], [242, 188],
+        [78, 188], [56, 170], [54, 114], [42, 72],
+      ],
+    },
+    { kind: "poly", pts: [[84, 182], [126, 192], [120, 222], [82, 210]] },
+    { kind: "poly", pts: [[236, 182], [194, 192], [200, 222], [238, 210]] },
+    {
+      kind: "poly",
+      pts: [[100, 184], [220, 184], [224, 256], [196, 320], [124, 320], [96, 256]],
+    },
+  ],
+  "3_hungry": [
+    {
+      kind: "poly",
+      pts: [
+        [42, 0], [260, 0], [266, 118], [264, 176], [240, 190],
+        [80, 190], [56, 176], [54, 114], [42, 72],
+      ],
+    },
+    {
+      kind: "poly",
+      pts: [[100, 184], [220, 184], [224, 260], [196, 320], [124, 320], [96, 260]],
+    },
+  ],
+  "3_sick": [
+    { kind: "poly", pts: [[0, 0], [320, 0], [320, 190], [0, 190]] },
+    {
+      kind: "poly",
+      pts: [[100, 184], [220, 184], [224, 260], [202, 320], [118, 320], [96, 260]],
+    },
+  ],
+  "4_normal": [
+    {
+      kind: "poly",
+      pts: [
+        [40, 0], [280, 0], [280, 116], [286, 162], [272, 196],
+        [234, 196], [210, 192], [110, 192], [86, 196],
+        [48, 196], [34, 162], [40, 116],
+      ],
+    },
+    {
+      kind: "poly",
+      pts: [[204, 182], [232, 122], [264, 122], [264, 172], [222, 234], [202, 224]],
+    },
+    { kind: "poly", pts: [[88, 200], [126, 190], [126, 222], [90, 234]] },
+    {
+      kind: "poly",
+      pts: [[96, 184], [224, 184], [232, 264], [196, 320], [124, 320], [88, 264]],
+    },
+  ],
+  "4_hungry": [
+    {
+      kind: "poly",
+      pts: [
+        [36, 0], [284, 0], [284, 122], [290, 172], [278, 198],
+        [234, 198], [210, 194], [110, 194], [86, 198],
+        [42, 198], [30, 172], [36, 122],
+      ],
+    },
+    {
+      kind: "poly",
+      pts: [[94, 186], [226, 186], [232, 266], [196, 320], [124, 320], [88, 266]],
+    },
+  ],
+  "4_sick": [
+    { kind: "poly", pts: [[0, 0], [320, 0], [320, 198], [0, 198]] },
+    {
+      kind: "poly",
+      pts: [[92, 186], [228, 186], [232, 270], [202, 320], [118, 320], [88, 270]],
+    },
+  ],
+};
+
+type LayeredSprite = {
+  bodyCanvas: HTMLCanvasElement;
+  wingCanvas: HTMLCanvasElement;
+};
+
 const IMAGE_CACHE = new Map<string, HTMLImageElement>();
+const LAYER_CACHE = new Map<string, LayeredSprite>();
+
+function traceMaskShapes(
+  ctx: CanvasRenderingContext2D,
+  shapes: ReadonlyArray<MaskShape>,
+  sx: number,
+  sy: number,
+) {
+  ctx.beginPath();
+  for (const shape of shapes) {
+    if (shape.kind === "ellipse") {
+      const cx = ((shape.x1 + shape.x2) / 2) * sx;
+      const cy = ((shape.y1 + shape.y2) / 2) * sy;
+      const rx = ((shape.x2 - shape.x1) / 2) * sx;
+      const ry = ((shape.y2 - shape.y1) / 2) * sy;
+      ctx.moveTo(cx + rx, cy);
+      ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
+    } else if (shape.pts.length > 0) {
+      ctx.moveTo(shape.pts[0][0] * sx, shape.pts[0][1] * sy);
+      for (let i = 1; i < shape.pts.length; i += 1) {
+        ctx.lineTo(shape.pts[i][0] * sx, shape.pts[i][1] * sy);
+      }
+      ctx.closePath();
+    }
+  }
+}
+
+function getLayeredSprite(
+  img: HTMLImageElement,
+  src: string,
+  stage: PetStageNum,
+  mood: PetMood,
+): LayeredSprite | null {
+  if (stage === 1) return null;
+  const cacheKey = `${src}|${stage}_${mood}`;
+  const cached = LAYER_CACHE.get(cacheKey);
+  if (cached) return cached;
+
+  const shapes = FOREGROUND_MASKS[`${stage}_${mood}`];
+  if (!shapes || typeof document === "undefined") return null;
+
+  const W = img.naturalWidth;
+  const H = img.naturalHeight;
+  const sx = W / 320;
+  const sy = H / 320;
+
+  // 1. Intact foreground body+hair+arms+wand layer (never sliced)
+  const bodyCanvas = document.createElement("canvas");
+  bodyCanvas.width = W;
+  bodyCanvas.height = H;
+  const bCtx = bodyCanvas.getContext("2d");
+  if (!bCtx) return null;
+  bCtx.save();
+  traceMaskShapes(bCtx, shapes, sx, sy);
+  bCtx.clip();
+  bCtx.drawImage(img, 0, 0, W, H);
+  bCtx.restore();
+
+  // 2. Wing-only layer with zero hair/hood/arm/wand pixels
+  const rawWing = document.createElement("canvas");
+  rawWing.width = W;
+  rawWing.height = H;
+  const rCtx = rawWing.getContext("2d");
+  if (!rCtx) return null;
+  rCtx.drawImage(img, 0, 0, W, H);
+  rCtx.save();
+  rCtx.globalCompositeOperation = "destination-out";
+  traceMaskShapes(rCtx, shapes, sx, sy);
+  rCtx.fill();
+  rCtx.lineWidth = 3 * sx;
+  rCtx.lineJoin = "round";
+  rCtx.stroke();
+  rCtx.restore();
+
+  // 3. Slight inward bleed behind bodyCanvas so wing flapping never shows a seam
+  const wingCanvas = document.createElement("canvas");
+  wingCanvas.width = W;
+  wingCanvas.height = H;
+  const wCtx = wingCanvas.getContext("2d");
+  if (!wCtx) return null;
+  wCtx.drawImage(rawWing, 0, 0);
+  wCtx.globalCompositeOperation = "destination-over";
+  const halfW = W / 2;
+  for (const shift of [4 * sx, 8 * sx]) {
+    // Left wing bleeds slightly rightward behind body
+    wCtx.drawImage(rawWing, 0, 0, halfW, H, shift, 0, halfW, H);
+    // Right wing bleeds slightly leftward behind body
+    wCtx.drawImage(rawWing, halfW, 0, halfW, H, halfW - shift, 0, halfW, H);
+  }
+  wCtx.globalCompositeOperation = "source-over";
+
+  const result = { bodyCanvas, wingCanvas };
+  LAYER_CACHE.set(cacheKey, result);
+  return result;
+}
 
 function loadCachedImage(src: string): Promise<HTMLImageElement> {
   const existing = IMAGE_CACHE.get(src);
@@ -341,8 +542,8 @@ export function PetSpriteCanvas({
 }: PetSpriteCanvasProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const imgRef = useRef<HTMLImageElement | null>(null);
-  const propsRef = useRef({ stage, mood, wingMode, expression, size });
-  propsRef.current = { stage, mood, wingMode, expression, size };
+  const propsRef = useRef({ src, stage, mood, wingMode, expression, size });
+  propsRef.current = { src, stage, mood, wingMode, expression, size };
 
   useEffect(() => {
     let cancelled = false;
@@ -380,6 +581,7 @@ export function PetSpriteCanvas({
       lastTime = now;
 
       const {
+        src: curSrc,
         stage: st,
         mood: md,
         wingMode: wm,
@@ -511,121 +713,91 @@ export function PetSpriteCanvas({
           breathPhase,
         );
       } else {
-        const leftRootRatio = st === 2 ? 0.29 : st === 3 ? 0.27 : 0.25;
-        const rightRootRatio = 1 - leftRootRatio;
-        const hairSplitRatio = st === 4 ? 0.43 : st === 3 ? 0.34 : 0.46;
-
-        const leftRootSrc = Math.round(W * leftRootRatio);
-        const rightRootSrc = Math.round(W * rightRootRatio);
-        const hairSplitSrc = Math.round(H * hairSplitRatio);
-
+        const layered = getLayeredSprite(img, curSrc, st, md);
         const breathScaleY = 1 + breath;
         const breathScaleX = 1 - breath * 0.5;
+        const bodyDstW = sz * breathScaleX;
         const bodyDstH = sz * breathScaleY;
+        const bodyDstX = pad + (sz - bodyDstW) / 2;
         const bodyDstY = pad + (sz - bodyDstH);
-        const scale = sz / W;
-        const slices = 7;
 
-        const drawWingSide = (dir: -1 | 1) => {
-          const rootSrc = dir === -1 ? leftRootSrc : rightRootSrc;
-          const spanSrc = dir === -1 ? leftRootSrc : W - rightRootSrc;
-          const sliceSrcW = spanSrc / slices;
+        if (layered) {
+          const scale = sz / W;
+          const leftRootSrc = Math.round(W * 0.36);
+          const rightRootSrc = W - leftRootSrc;
+          const slices = 8;
 
-          const foldFactor = 1 - (rawFlap + 1) * 0.5 * params.foldAmp;
-          const rootDstX = pad + rootSrc * scale;
-          const wingTopSrc = hairSplitSrc;
-          const wingSrcH = H - wingTopSrc;
-          const wingDstY = bodyDstY + (wingTopSrc / H) * bodyDstH;
-          const wingDstH = (wingSrcH / H) * bodyDstH;
+          // Pass 1 (Back): Flap ONLY the isolated wing layer behind the body
+          const drawWingSide = (dir: -1 | 1) => {
+            const rootSrc = dir === -1 ? leftRootSrc : rightRootSrc;
+            const spanSrc = dir === -1 ? leftRootSrc : W - rightRootSrc;
+            const sliceSrcW = spanSrc / slices;
+            const foldFactor = 1 - (rawFlap + 1) * 0.5 * params.foldAmp;
+            const rootDstX = pad + rootSrc * scale;
 
-          for (let i = 0; i < slices; i += 1) {
-            const sx =
-              dir === -1
-                ? rootSrc - (i + 1) * sliceSrcW
-                : rootSrc + i * sliceSrcW;
-            const u0 = i / slices;
-            const u1 = (i + 1) / slices;
-            const uMid = (u0 + u1) * 0.5;
+            for (let i = 0; i < slices; i += 1) {
+              const sx =
+                dir === -1
+                  ? rootSrc - (i + 1) * sliceSrcW
+                  : rootSrc + i * sliceSrcW;
+              const u0 = i / slices;
+              const u1 = (i + 1) / slices;
+              const uMid = (u0 + u1) * 0.5;
 
-            const mapX = (u: number) => {
-              const compressed =
-                u * (1 - (1 - foldFactor) * (0.45 + 0.55 * u));
-              return rootDstX + dir * compressed * (spanSrc * scale);
-            };
+              const mapX = (u: number) => {
+                const compressed =
+                  u * (1 - (1 - foldFactor) * (0.4 + 0.6 * u));
+                return rootDstX + dir * compressed * (spanSrc * scale);
+              };
 
-            const xA = mapX(u0);
-            const xB = mapX(u1);
-            const dstX = Math.min(xA, xB);
-            const dstW = Math.max(0.6, Math.abs(xB - xA) + 0.55);
+              const xA = mapX(u0);
+              const xB = mapX(u1);
+              const dstX = Math.min(xA, xB);
+              const dstW = Math.max(0.6, Math.abs(xB - xA) + 0.6);
 
-            const lift =
-              -rawFlap *
-              params.liftAmp *
-              (sz / 96) *
-              Math.pow(uMid, 1.25);
+              const lift =
+                -rawFlap *
+                params.liftAmp *
+                (sz / 96) *
+                Math.pow(uMid, 1.25);
 
-            ctx.drawImage(
-              img,
-              sx,
-              wingTopSrc,
-              sliceSrcW + 0.5,
-              wingSrcH,
-              dstX,
-              wingDstY + lift,
-              dstW,
-              wingDstH,
-            );
-          }
+              ctx.drawImage(
+                layered.wingCanvas,
+                sx,
+                0,
+                sliceSrcW + 0.5,
+                H,
+                dstX,
+                bodyDstY + lift,
+                dstW,
+                bodyDstH,
+              );
+            }
+          };
 
-          if (hairSplitSrc > 0) {
-            const hairSwayX = dir * rawFlap * 1.4 * (sz / 96);
-            const hairSwayY = -rawFlap * 1.1 * (sz / 96);
-            const sxHair = dir === -1 ? 0 : rightRootSrc;
-            const swHair = spanSrc;
-            const dxHair =
-              dir === -1
-                ? pad + hairSwayX
-                : pad + rightRootSrc * scale + hairSwayX;
-            ctx.drawImage(
-              img,
-              sxHair,
-              0,
-              swHair,
-              hairSplitSrc + 1,
-              dxHair,
-              bodyDstY + hairSwayY,
-              swHair * scale + 0.5,
-              (hairSplitSrc / H) * bodyDstH + 0.8,
-            );
-          }
-        };
+          drawWingSide(-1);
+          drawWingSide(1);
 
-        drawWingSide(-1);
-        drawWingSide(1);
+          // Pass 2 (Front): Draw intact head + hair + twin-tails + arms + body as ONE unbroken piece
+          ctx.drawImage(
+            layered.bodyCanvas,
+            0,
+            0,
+            W,
+            H,
+            bodyDstX,
+            bodyDstY,
+            bodyDstW,
+            bodyDstH,
+          );
+        } else {
+          ctx.drawImage(img, 0, 0, W, H, bodyDstX, bodyDstY, bodyDstW, bodyDstH);
+        }
 
-        const centerSrcW = rightRootSrc - leftRootSrc;
-        const centerDstW = centerSrcW * scale * breathScaleX;
-        const centerDstX = pad + sz / 2 - centerDstW / 2;
-        ctx.drawImage(
-          img,
-          leftRootSrc - 1,
-          0,
-          centerSrcW + 2,
-          H,
-          centerDstX - 0.5,
-          bodyDstY,
-          centerDstW + 1,
-          bodyDstH,
-        );
-
-        const mapWinged = (sx: number, sy: number): [number, number] => {
-          const uCenter =
-            (sx / 320 - leftRootRatio) / (rightRootRatio - leftRootRatio);
-          return [
-            centerDstX + uCenter * centerDstW,
-            bodyDstY + (sy / 320) * bodyDstH,
-          ];
-        };
+        const mapWinged = (sx: number, sy: number): [number, number] => [
+          bodyDstX + (sx / 320) * bodyDstW,
+          bodyDstY + (sy / 320) * bodyDstH,
+        ];
         drawFacialOverlay(
           ctx,
           st,
