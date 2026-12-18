@@ -103,8 +103,6 @@ export function MultiPhotoPicker({
   disabled?: boolean;
   compact?: boolean;
 }) {
-  const inputRef = useRef<HTMLInputElement | null>(null);
-
   // Clean up object URLs only if component unmounts with remaining local items
   const latestItemsRef = useRef(items);
   latestItemsRef.current = items;
@@ -170,12 +168,11 @@ export function MultiPhotoPicker({
         })}
 
         {canAddMore && (
-          <button
-            type="button"
-            disabled={disabled}
-            onClick={() => inputRef.current?.click()}
+          <label
             aria-label="添加照片"
-            className="flex aspect-square flex-col items-center justify-center gap-1 rounded-lg border border-dashed border-hairline bg-canvas text-muted transition-colors duration-150 hover:border-accent hover:text-ink disabled:opacity-40"
+            className={`flex aspect-square cursor-pointer flex-col items-center justify-center gap-1 rounded-lg border border-dashed border-hairline bg-canvas text-muted transition-colors duration-150 hover:border-accent hover:text-ink active:scale-95 ${
+              disabled ? "pointer-events-none opacity-40" : ""
+            }`}
           >
             <Plus className="h-5 w-5" />
             {!compact && (
@@ -183,18 +180,17 @@ export function MultiPhotoPicker({
                 {items.length}/{maxCount}
               </span>
             )}
-          </button>
+            <input
+              type="file"
+              accept="image/*"
+              multiple
+              disabled={disabled}
+              onChange={handleSelect}
+              className="sr-only"
+            />
+          </label>
         )}
       </div>
-
-      <input
-        ref={inputRef}
-        type="file"
-        accept="image/*"
-        multiple
-        onChange={handleSelect}
-        className="hidden"
-      />
     </div>
   );
 }

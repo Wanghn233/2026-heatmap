@@ -1,7 +1,7 @@
-const STATIC_CACHE = "shiguang-static-v4";
-const PAGE_CACHE = "shiguang-pages-v4";
-const IMAGE_CACHE = "shiguang-images-v4";
-const PRIVATE_IMAGE_CACHE = "shiguang-private-images-v4";
+const STATIC_CACHE = "shiguang-static-v5";
+const PAGE_CACHE = "shiguang-pages-v5";
+const IMAGE_CACHE = "shiguang-images-v5";
+const PRIVATE_IMAGE_CACHE = "shiguang-private-images-v5";
 const MAX_CACHED_IMAGES = 150;
 const MAX_PRIVATE_IMAGES = 150;
 
@@ -80,6 +80,7 @@ self.addEventListener("fetch", (event) => {
   const req = event.request;
   if (req.method !== "GET") return;
   const url = new URL(req.url);
+  if (url.protocol !== "http:" && url.protocol !== "https:") return;
 
   // 0. 私有媒体图片（按固定 mediaId 不可变缓存，命中直接零网络返回）
   const isPrivateMediaImage =

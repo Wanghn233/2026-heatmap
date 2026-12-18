@@ -43,7 +43,9 @@ function readImageDimensions(
 
 /**
  * Compresses mobile photos to WebP before direct R2 upload.
- * Non-image files (e.g. PDF contracts) are returned untouched.
+ * Runs on main thread (useWebWorker: false) to avoid external CDN (jsdelivr)
+ * script loads inside the library's default Web Worker.
+ * Non-image files or undecodable formats fall back to uploading the original file.
  */
 export async function prepareFileForUpload(
   file: File,
@@ -54,21 +56,30 @@ export async function prepareFileForUpload(
   }
 
   const config = PRESET_OPTIONS[preset];
-  const compressedBlob = await imageCompression(file, {
-    ...config,
-    useWebWorker: true,
-    fileType: "image/webp",
-  });
+  try {
+    const compressedBlob = await imageCompression(file, {
+      ...config,
+      useWebWorker: false,
+      fileType: "image/webp",
+    });
 
-  const baseName = file.name.replace(/\.[^.]+$/, "") || "photo";
-  const webpFile = new File([compressedBlob], `${baseName}.webp`, {
-    type: "image/webp",
-  });
+    const baseName = file.name.replace(/\.[^.]+$/, "") || "photo";
+    const webpFile = new File([compressedBlob], `${baseName}.webp`, {
+      type: "image/webp",
+    });
 
-  const { width, height } = await readImageDimensions(webpFile);
-  return {
-    file: webpFile,
-    width: width || undefined,
-    height: height || undefined,
-  };
+    const { width, height } = await readImageDimensions(webpFile);
+    return {
+      file: webpFile,
+      width: width || undefined,
+      height: height || undefined,
+    };
+  } catch {
+    const { width, height } = await readImageDimensions(file);
+    return {
+      file,
+      width: width || undefined,
+      height: height || undefined,
+    };
+  }
 }
