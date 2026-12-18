@@ -189,7 +189,8 @@ export function VirtualPet() {
   const [nameInput, setNameInput] = useState("");
   const [savingName, setSavingName] = useState(false);
 
-  // Developer preview menu state (client-only, zero DB mutation)
+  // Collapsible sections & developer preview state (client-only, zero DB mutation)
+  const [atlasOpen, setAtlasOpen] = useState(false);
   const [devOpen, setDevOpen] = useState(false);
   const [devStage, setDevStage] = useState<PetStageNum | null>(null);
   const [devMood, setDevMood] = useState<PetMood | null>(null);
@@ -1323,45 +1324,65 @@ export function VirtualPet() {
             </div>
           </div>
 
-          {/* 4-Stage Evolution Preview */}
-          <div className="space-y-2.5 border-t border-hairline pt-4">
-            <div className="flex items-baseline justify-between gap-2">
-              <span className="text-[15px] font-medium text-ink">成长图鉴</span>
-              <span className="text-[12px] text-muted">
-                上传食记自动喂食，记录赚露珠
-              </span>
-            </div>
-            <div className="grid grid-cols-4 gap-2">
-              {PET_STAGE_DEFS.map((def) => {
-                const unlocked = displayStage >= def.stage;
-                const isCurrent = displayStage === def.stage;
-                return (
-                  <div
-                    key={def.stage}
-                    className={`flex flex-col items-center rounded-lg border p-2 text-center ${
-                      isCurrent
-                        ? "border-accent bg-accent-soft/55"
-                        : "border-hairline bg-surface"
-                    }`}
-                  >
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img
-                      src={getPetSpriteUrl(def.stage, "normal")}
-                      alt={def.label}
-                      className={`h-12 w-12 object-contain ${
-                        unlocked ? "" : "opacity-30 grayscale"
-                      }`}
-                    />
-                    <span className="mt-1 text-[13px] font-medium text-ink">
-                      {def.label}
-                    </span>
-                    <span className="text-[12px] text-muted tabular-nums">
-                      {def.minExp === 0 ? "初始" : `${def.minExp}`}
-                    </span>
-                  </div>
-                );
-              })}
-            </div>
+          {/* 4-Stage Evolution Preview (collapsed by default) */}
+          <div className="border-t border-hairline pt-3">
+            <button
+              type="button"
+              onClick={() => setAtlasOpen((prev) => !prev)}
+              aria-expanded={atlasOpen}
+              className="flex w-full items-center justify-between rounded-lg py-1.5 text-left transition-colors duration-150 hover:text-accent"
+            >
+              <div className="flex items-baseline gap-2">
+                <span className="text-[15px] font-medium text-ink">
+                  成长图鉴
+                </span>
+                <span className="text-[12px] text-muted tabular-nums">
+                  已解锁 {displayStage} / 4
+                </span>
+              </div>
+              <ChevronDown
+                className={`h-4 w-4 text-muted transition-transform duration-200 ${atlasOpen ? "rotate-180" : ""}`}
+              />
+            </button>
+
+            {atlasOpen && (
+              <div className="mt-2.5 space-y-2">
+                <div className="text-[12px] text-muted">
+                  上传食记自动喂食，记录赚露珠
+                </div>
+                <div className="grid grid-cols-4 gap-2">
+                  {PET_STAGE_DEFS.map((def) => {
+                    const unlocked = displayStage >= def.stage;
+                    const isCurrent = displayStage === def.stage;
+                    return (
+                      <div
+                        key={def.stage}
+                        className={`flex flex-col items-center rounded-lg border p-2 text-center ${
+                          isCurrent
+                            ? "border-accent bg-accent-soft/55"
+                            : "border-hairline bg-surface"
+                        }`}
+                      >
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img
+                          src={getPetSpriteUrl(def.stage, "normal")}
+                          alt={def.label}
+                          className={`h-12 w-12 object-contain ${
+                            unlocked ? "" : "opacity-30 grayscale"
+                          }`}
+                        />
+                        <span className="mt-1 text-[13px] font-medium text-ink">
+                          {def.label}
+                        </span>
+                        <span className="text-[12px] text-muted tabular-nums">
+                          {def.minExp === 0 ? "初始" : `${def.minExp}`}
+                        </span>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
           </div>
 
           {/* Co-Raising Logs */}
