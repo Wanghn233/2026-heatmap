@@ -724,7 +724,14 @@ export function VirtualPet() {
   const displaySpriteUrl = getPetSpriteUrl(displayStage, displayMood);
   const displayStageDef =
     PET_STAGE_DEFS.find((d) => d.stage === displayStage) ?? pet.stageInfo;
-  const isPreviewing = devStage !== null || devMood !== null;
+  const isLocalDev =
+    process.env.NODE_ENV === "development" ||
+    (typeof window !== "undefined" &&
+      (window.location.hostname === "localhost" ||
+        window.location.hostname === "127.0.0.1" ||
+        window.location.hostname.startsWith("192.168.") ||
+        window.location.hostname.startsWith("10.")));
+  const isPreviewing = isLocalDev && (devStage !== null || devMood !== null);
 
   const moodMeta =
     displayMood === "sick"
@@ -1411,7 +1418,8 @@ export function VirtualPet() {
             )}
           </button>
 
-          {/* Collapsible Developer Preview Menu (client-only, zero DB mutation) */}
+          {/* Collapsible Developer Preview Menu (local dev only, hidden on Vercel prod) */}
+          {isLocalDev && (
           <div className="border-t border-hairline pt-3">
             <button
               type="button"
@@ -1629,6 +1637,7 @@ export function VirtualPet() {
               </div>
             )}
           </div>
+          )}
         </div>
       </BottomSheet>
     </>
