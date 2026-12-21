@@ -215,7 +215,11 @@ export function ExpenseManager({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!title.trim()) return;
+    if (!title.trim()) {
+      setError("请先填写账目名称");
+      titleRef.current?.focus();
+      return;
+    }
 
     const rawBudget = Number(budget) || 0;
     const effectiveBudget =
@@ -375,17 +379,31 @@ export function ExpenseManager({
           </div>
         )}
 
-        <input
-          ref={titleRef}
-          type="text"
-          autoComplete="off"
-          data-form-type="other"
-          required
-          value={title}
-          onChange={(e) => setTitle(e.target.value)}
-          placeholder="记一笔账，例如：阳台断桥铝封窗"
-          className="w-full bg-transparent text-[16px] font-medium text-ink outline-none placeholder:text-muted/70"
-        />
+        <div className="space-y-1.5">
+          <label
+            htmlFor="expense-title-input"
+            className="flex items-center gap-1 text-[13px] font-medium text-ink"
+          >
+            <span>账目名称</span>
+            <span className="text-warn" aria-hidden="true">
+              *
+            </span>
+          </label>
+          <input
+            id="expense-title-input"
+            ref={titleRef}
+            type="text"
+            autoComplete="off"
+            data-form-type="other"
+            value={title}
+            onChange={(e) => {
+              setTitle(e.target.value);
+              if (error) setError(null);
+            }}
+            placeholder="例如：阳台断桥铝封窗"
+            className="h-10 w-full rounded-lg border border-hairline bg-canvas px-3 text-[16px] font-medium text-ink outline-none placeholder:text-muted/70 focus:border-accent"
+          />
+        </div>
 
         <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
           <select
@@ -638,7 +656,7 @@ export function ExpenseManager({
 
           <button
             type="submit"
-            disabled={saving || !title.trim()}
+            disabled={saving}
             className="h-9 shrink-0 whitespace-nowrap rounded-lg bg-accent px-4 text-[13px] font-medium text-white transition-opacity duration-150 disabled:opacity-40"
           >
             {uploadProgress ??
