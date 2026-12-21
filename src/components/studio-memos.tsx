@@ -16,6 +16,7 @@ import { LocationPicker, type GeoCoords } from "@/components/location-picker";
 import {
   MultiPhotoPicker,
   commitPhotoDrafts,
+  createLocalPhotoItems,
   revokeLocalPhotoItems,
   type PhotoDraftItem,
 } from "@/components/multi-photo-picker";
@@ -23,6 +24,7 @@ import { SocialBar } from "@/components/social-bar";
 import { useStudioUser } from "@/components/studio-user-context";
 import type { CommentItem, ReactionItem } from "@/lib/interactions";
 import { readLocalCache, writeLocalCache } from "@/lib/local-cache";
+import { consumePendingShareHandoff } from "@/lib/share-target";
 
 export type MemoItem = {
   id: number;
@@ -102,6 +104,28 @@ export function StudioMemos({
     if (cached) {
       if (cached.length > 0) setMemos(cached);
       setHydrated(true);
+    }
+  }, []);
+
+  useEffect(() => {
+    const shared = consumePendingShareHandoff("memo");
+    if (!shared) return;
+    if (shared.files.length > 0) {
+      setShowPhotoPicker(true);
+      const items = createLocalPhotoItems(shared.files.slice(0, 9));
+      setDraftPhotos((prev) => [...prev, ...items].slice(0, 9));
+    }
+    if (shared.title) {
+      setDraftTitle((prev) => (prev.trim() ? prev : shared.title));
+    }
+    const sharedBody = [shared.text, shared.url]
+      .filter(Boolean)
+      .join("\n")
+      .trim();
+    if (sharedBody) {
+      setDraftContent((prev) => (prev.trim() ? prev : sharedBody));
+    } else if (shared.files.length > 0) {
+      setDraftContent((prev) => (prev.trim() ? prev : "#相册分享"));
     }
   }, []);
 

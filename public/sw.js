@@ -1,7 +1,8 @@
-const STATIC_CACHE = "shiguang-static-v5";
-const PAGE_CACHE = "shiguang-pages-v5";
-const IMAGE_CACHE = "shiguang-images-v5";
-const PRIVATE_IMAGE_CACHE = "shiguang-private-images-v5";
+const STATIC_CACHE = "shiguang-static-v6";
+const PAGE_CACHE = "shiguang-pages-v6";
+const IMAGE_CACHE = "shiguang-images-v6";
+const PRIVATE_IMAGE_CACHE = "shiguang-private-images-v6";
+const SHARE_CACHE = "shiguang-share-v1";
 const MAX_CACHED_IMAGES = 150;
 const MAX_PRIVATE_IMAGES = 150;
 
@@ -23,6 +24,7 @@ self.addEventListener("activate", (event) => {
     PAGE_CACHE,
     IMAGE_CACHE,
     PRIVATE_IMAGE_CACHE,
+    SHARE_CACHE,
   ]);
   event.waitUntil(
     caches
@@ -36,13 +38,14 @@ self.addEventListener("activate", (event) => {
   );
 });
 
-// 登出时清理所有私有图片与页面缓存
+// 登出时清理所有私有图片、页面与待处理分享缓存
 self.addEventListener("message", (event) => {
   if (event.data && event.data.type === "CLEAR_PRIVATE_CACHES") {
     event.waitUntil(
       Promise.all([
         caches.delete(PRIVATE_IMAGE_CACHE),
         caches.delete(PAGE_CACHE),
+        caches.delete(SHARE_CACHE),
       ]),
     );
   }
@@ -76,11 +79,80 @@ async function toCacheableResponse(res) {
   });
 }
 
+/**
+ * Intercept Android / PWA Web Share Target POST /share-target,
+ * stash shared images locally in Cache Storage, and redirect to /studio/share.
+ */
+async function handleShareTarget(request) {
+  try {
+    const formData = await request.formData();
+    const rawFiles = formData.getAll("images");
+    const files = rawFiles.filter(
+      (item) => typeof item !== "string" && item && item.size > 0,
+    );
+    const title = String(formData.get("title") || "").trim();
+    const text = String(formData.get("text") || "").trim();
+    const sharedUrl = String(formData.get("url") || "").trim();
+
+    await caches.delete(SHARE_CACHE);
+    const cache = await caches.open(SHARE_CACHE);
+
+    const fileEntries = [];
+    for (let i = 0; i < files.length; i += 1) {
+      const file = files[i];
+      const key = `/__share/file-${i}`;
+      await cache.put(
+        key,
+        new Response(file, {
+          headers: {
+            "Content-Type": file.type || "application/octet-stream",
+          },
+        }),
+      );
+      fileEntries.push({
+        key,
+        name: file.name || `shared-${i + 1}.jpg`,
+        type: file.type || "image/jpeg",
+        size: file.size || 0,
+      });
+    }
+
+    await cache.put(
+      "/__share/meta.json",
+      new Response(
+        JSON.stringify({
+          createdAt: Date.now(),
+          title,
+          text,
+          url: sharedUrl,
+          files: fileEntries,
+        }),
+        { headers: { "Content-Type": "application/json" } },
+      ),
+    );
+  } catch {
+    // Even if parsing fails, still redirect cleanly into the studio share screen
+  }
+
+  return Response.redirect("/studio/share?shared=1", 303);
+}
+
 self.addEventListener("fetch", (event) => {
   const req = event.request;
-  if (req.method !== "GET") return;
   const url = new URL(req.url);
   if (url.protocol !== "http:" && url.protocol !== "https:") return;
+
+  // Web Share Target POST 拦截（本地零上传中转）
+  if (
+    req.method === "POST" &&
+    url.origin === self.location.origin &&
+    url.pathname === "/share-target"
+  ) {
+    event.respondWith(handleShareTarget(req));
+    return;
+  }
+
+  if (req.method !== "GET") return;
 
   // 0. 私有媒体图片（按固定 mediaId 不可变缓存，命中直接零网络返回）
   const isPrivateMediaImage =

@@ -18,10 +18,12 @@ import {
 import {
   MultiPhotoPicker,
   commitPhotoDrafts,
+  createLocalPhotoItems,
   revokeLocalPhotoItems,
   type PhotoDraftItem,
 } from "@/components/multi-photo-picker";
 import type { ExpensePaymentStage } from "@/db/schema";
+import { consumePendingShareHandoff } from "@/lib/share-target";
 
 export type ExpenseImage = {
   id: number;
@@ -117,6 +119,28 @@ export function ExpenseManager({
       titleRef.current?.focus();
     }
   }, [autoFocusNew]);
+
+  useEffect(() => {
+    const shared = consumePendingShareHandoff("expense");
+    if (!shared) return;
+    if (shared.files.length > 0) {
+      setShowPhotos(true);
+      const items = createLocalPhotoItems(shared.files.slice(0, 9));
+      setPhotoItems((prev) => [...prev, ...items].slice(0, 9));
+    }
+    if (shared.title) {
+      setTitle((prev) => (prev.trim() ? prev : shared.title));
+    }
+    const sharedNote = [shared.text, shared.url]
+      .filter(Boolean)
+      .join(" ")
+      .trim();
+    if (sharedNote) {
+      setNotes((prev) => (prev.trim() ? prev : sharedNote));
+    }
+    formRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    titleRef.current?.focus();
+  }, []);
 
   const resetForm = () => {
     revokeLocalPhotoItems(photoItems);

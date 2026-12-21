@@ -17,9 +17,11 @@ import { LocationPicker, type GeoCoords } from "@/components/location-picker";
 import {
   MultiPhotoPicker,
   commitPhotoDrafts,
+  createLocalPhotoItems,
   revokeLocalPhotoItems,
   type PhotoDraftItem,
 } from "@/components/multi-photo-picker";
+import { consumePendingShareHandoff } from "@/lib/share-target";
 import type { UploadedPhoto } from "@/lib/upload-client";
 
 export type DiaryItem = {
@@ -132,6 +134,27 @@ export function DiaryManager({
       titleInputRef.current?.focus();
     }
   }, [autoOpenNew]);
+
+  useEffect(() => {
+    const shared = consumePendingShareHandoff("diary");
+    if (!shared) return;
+    if (shared.files.length > 0) {
+      setShowPhotos(true);
+      const items = createLocalPhotoItems(shared.files.slice(0, 9));
+      setPhotoItems((prev) => [...prev, ...items].slice(0, 9));
+    }
+    if (shared.title) {
+      setTitle((prev) => (prev.trim() ? prev : shared.title));
+    }
+    const sharedBody = [shared.text, shared.url]
+      .filter(Boolean)
+      .join("\n")
+      .trim();
+    if (sharedBody) {
+      setContent((prev) => (prev.trim() ? prev : sharedBody));
+    }
+    formRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }, []);
 
   useEffect(() => {
     if (editing) return;

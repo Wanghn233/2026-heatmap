@@ -1,6 +1,23 @@
 import type { MetadataRoute } from "next";
 
-export default function manifest(): MetadataRoute.Manifest {
+type ManifestWithShareTarget = MetadataRoute.Manifest & {
+  share_target?: {
+    action: string;
+    method: "GET" | "POST";
+    enctype?: string;
+    params: {
+      title?: string;
+      text?: string;
+      url?: string;
+      files?: Array<{
+        name: string;
+        accept: string[];
+      }>;
+    };
+  };
+};
+
+export default function manifest(): ManifestWithShareTarget {
   const siteName = process.env.NEXT_PUBLIC_SITE_NAME || "拾光志";
   return {
     name: siteName,
@@ -28,5 +45,21 @@ export default function manifest(): MetadataRoute.Manifest {
         type: "image/svg+xml",
       },
     ],
+    share_target: {
+      action: "/share-target",
+      method: "POST",
+      enctype: "multipart/form-data",
+      params: {
+        title: "title",
+        text: "text",
+        url: "url",
+        files: [
+          {
+            name: "images",
+            accept: ["image/*"],
+          },
+        ],
+      },
+    },
   };
 }

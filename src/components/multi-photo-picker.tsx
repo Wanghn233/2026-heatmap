@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
-import { Loader2, Plus, X } from "lucide-react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { Camera, ImagePlus, Loader2, X } from "lucide-react";
 import { ImageLightbox } from "@/components/image-lightbox";
 import { uploadImageFile } from "@/lib/upload-client";
 import {
@@ -49,7 +49,12 @@ export async function commitPhotoDrafts(
   items: PhotoDraftItem[],
   options: {
     preset: UploadImagePreset;
-    category: "site_photo" | "hidden_work" | "contract" | "memo_image" | "meal_photo";
+    category:
+      | "site_photo"
+      | "hidden_work"
+      | "contract"
+      | "memo_image"
+      | "meal_photo";
     isPublic: boolean;
     stageId?: number | null;
     roomId?: number | null;
@@ -111,12 +116,28 @@ export function MultiPhotoPicker({
 }) {
   const [decodeError, setDecodeError] = useState<string | null>(null);
   const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
+  const [pickerBusy, setPickerBusy] = useState<"album" | "camera" | null>(null);
+
+  const albumInputRef = useRef<HTMLInputElement | null>(null);
+  const cameraInputRef = useRef<HTMLInputElement | null>(null);
+  const pickerLockRef = useRef(false);
+  const cleanupListenersRef = useRef<(() => void) | null>(null);
 
   // Clean up object URLs only if component unmounts with remaining local items
   const latestItemsRef = useRef(items);
   latestItemsRef.current = items;
+
+  const releasePickerLock = useCallback(() => {
+    cleanupListenersRef.current?.();
+    cleanupListenersRef.current = null;
+    pickerLockRef.current = false;
+    setPickerBusy(null);
+  }, []);
+
   useEffect(() => {
     return () => {
+      cleanupListenersRef.current?.();
+      cleanupListenersRef.current = null;
       revokeLocalPhotoItems(latestItemsRef.current);
     };
   }, []);
@@ -126,7 +147,75 @@ export function MultiPhotoPicker({
     onChange(next);
   };
 
+  const triggerPicker = (kind: "album" | "camera") => {
+    if (disabled || pickerLockRef.current) return;
+    const input =
+      kind === "camera" ? cameraInputRef.current : albumInputRef.current;
+    if (!input) return;
+
+    pickerLockRef.current = true;
+    setPickerBusy(kind);
+
+    let blurred = false;
+    let fallbackTimer: ReturnType<typeof setTimeout> | null = setTimeout(() => {
+      if (!blurred) releasePickerLock();
+    }, 3500);
+    let resumeTimer: ReturnType<typeof setTimeout> | null = null;
+
+    const cleanup = () => {
+      if (fallbackTimer) {
+        clearTimeout(fallbackTimer);
+        fallbackTimer = null;
+      }
+      if (resumeTimer) {
+        clearTimeout(resumeTimer);
+        resumeTimer = null;
+      }
+      window.removeEventListener("blur", onBlur);
+      window.removeEventListener("focus", onResume);
+      document.removeEventListener("visibilitychange", onVisibility);
+      input.removeEventListener("cancel", onCancel);
+    };
+
+    const onBlur = () => {
+      blurred = true;
+      if (fallbackTimer) {
+        clearTimeout(fallbackTimer);
+        fallbackTimer = null;
+      }
+    };
+
+    const onResume = () => {
+      if (!blurred) return;
+      if (resumeTimer) clearTimeout(resumeTimer);
+      resumeTimer = setTimeout(() => {
+        releasePickerLock();
+      }, 350);
+    };
+
+    const onVisibility = () => {
+      if (document.visibilityState === "hidden") {
+        onBlur();
+      } else if (document.visibilityState === "visible") {
+        onResume();
+      }
+    };
+
+    const onCancel = () => {
+      releasePickerLock();
+    };
+
+    cleanupListenersRef.current = cleanup;
+    window.addEventListener("blur", onBlur);
+    window.addEventListener("focus", onResume);
+    document.addEventListener("visibilitychange", onVisibility);
+    input.addEventListener("cancel", onCancel);
+
+    input.click();
+  };
+
   const handleSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    releasePickerLock();
     const fileList = e.target.files;
     if (!fileList || fileList.length === 0) return;
     const remaining = Math.max(0, maxCount - latestItemsRef.current.length);
@@ -201,6 +290,7 @@ export function MultiPhotoPicker({
   };
 
   const canAddMore = items.length < maxCount;
+  const isLocked = disabled || pickerBusy !== null;
 
   return (
     <div className="space-y-1.5">
@@ -252,29 +342,87 @@ export function MultiPhotoPicker({
         })}
 
         {canAddMore && (
-          <label
-            aria-label="添加照片"
-            className={`flex aspect-square cursor-pointer flex-col items-center justify-center gap-1 rounded-lg border border-dashed border-hairline bg-canvas text-muted transition-colors duration-150 hover:border-accent hover:text-ink active:scale-95 ${
-              disabled ? "pointer-events-none opacity-40" : ""
-            }`}
-          >
-            <Plus className="h-5 w-5" />
-            {!compact && (
-              <span className="text-[12px] tabular-nums">
-                {items.length}/{maxCount}
-              </span>
-            )}
-            <input
-              type="file"
-              accept="image/*,.heic,.heif"
-              multiple
-              disabled={disabled}
-              onChange={handleSelect}
-              className="sr-only"
-            />
-          </label>
+          <>
+            <button
+              type="button"
+              disabled={isLocked}
+              onClick={() => triggerPicker("album")}
+              aria-label="从相册选择照片"
+              className={`flex aspect-square cursor-pointer flex-col items-center justify-center gap-1 rounded-lg border border-dashed border-hairline bg-canvas text-muted transition-colors duration-150 hover:border-accent hover:text-ink active:scale-95 disabled:cursor-wait ${
+                disabled
+                  ? "pointer-events-none opacity-40"
+                  : pickerBusy === "album"
+                    ? "border-accent bg-accent-soft/40 text-accent"
+                    : pickerBusy !== null
+                      ? "opacity-50"
+                      : ""
+              }`}
+            >
+              {pickerBusy === "album" ? (
+                <>
+                  <Loader2 className="h-5 w-5 animate-spin text-accent" />
+                  <span className="text-[11px] font-medium">打开中</span>
+                </>
+              ) : (
+                <>
+                  <ImagePlus className="h-5 w-5" />
+                  <span className="text-[11px] tabular-nums">
+                    {compact ? "相册" : `相册 ${items.length}/${maxCount}`}
+                  </span>
+                </>
+              )}
+            </button>
+
+            <button
+              type="button"
+              disabled={isLocked}
+              onClick={() => triggerPicker("camera")}
+              aria-label="直接拍照"
+              className={`flex aspect-square cursor-pointer flex-col items-center justify-center gap-1 rounded-lg border border-dashed border-hairline bg-canvas text-muted transition-colors duration-150 hover:border-accent hover:text-ink active:scale-95 disabled:cursor-wait ${
+                disabled
+                  ? "pointer-events-none opacity-40"
+                  : pickerBusy === "camera"
+                    ? "border-accent bg-accent-soft/40 text-accent"
+                    : pickerBusy !== null
+                      ? "opacity-50"
+                      : ""
+              }`}
+            >
+              {pickerBusy === "camera" ? (
+                <>
+                  <Loader2 className="h-5 w-5 animate-spin text-accent" />
+                  <span className="text-[11px] font-medium">启动中</span>
+                </>
+              ) : (
+                <>
+                  <Camera className="h-5 w-5" />
+                  <span className="text-[11px]">拍照</span>
+                </>
+              )}
+            </button>
+          </>
         )}
       </div>
+
+      {/* Pure image/* accept keeps Android Chrome on the direct native Photo Picker path */}
+      <input
+        ref={albumInputRef}
+        type="file"
+        accept="image/*"
+        multiple
+        disabled={disabled}
+        onChange={handleSelect}
+        className="sr-only"
+      />
+      <input
+        ref={cameraInputRef}
+        type="file"
+        accept="image/*"
+        capture="environment"
+        disabled={disabled}
+        onChange={handleSelect}
+        className="sr-only"
+      />
 
       {decodeError && <p className="text-[12px] text-warn">{decodeError}</p>}
 

@@ -18,6 +18,7 @@ import { LocationPicker, type GeoCoords } from "@/components/location-picker";
 import {
   MultiPhotoPicker,
   commitPhotoDrafts,
+  createLocalPhotoItems,
   revokeLocalPhotoItems,
   type PhotoDraftItem,
 } from "@/components/multi-photo-picker";
@@ -25,6 +26,7 @@ import { SocialBar } from "@/components/social-bar";
 import { useStudioUser } from "@/components/studio-user-context";
 import type { CommentItem, ReactionItem } from "@/lib/interactions";
 import { readLocalCache, writeLocalCache } from "@/lib/local-cache";
+import { consumePendingShareHandoff } from "@/lib/share-target";
 import { calculateYunmaiMetrics } from "@/lib/yunmai-metrics";
 
 export type MealRecordItem = {
@@ -192,6 +194,25 @@ export function HealthWorkspace({
       mealNoteRef.current?.focus();
     }
   }, [autoNewMeal]);
+
+  useEffect(() => {
+    const shared = consumePendingShareHandoff("meal");
+    if (!shared) return;
+    setTab("meals");
+    if (shared.files.length > 0) {
+      setShowMealPhotos(true);
+      const items = createLocalPhotoItems(shared.files.slice(0, 6));
+      setMealPhotos((prev) => [...prev, ...items].slice(0, 6));
+    }
+    const sharedNote = [shared.title, shared.text, shared.url]
+      .filter(Boolean)
+      .join(" ")
+      .trim();
+    if (sharedNote) {
+      setMealNote((prev) => (prev.trim() ? prev : sharedNote));
+    }
+    mealFormRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }, []);
 
   useEffect(() => {
     const cachedMeals = readLocalCache<MealRecordItem[]>("meals");
