@@ -8,8 +8,10 @@ import {
   Flame,
   ImagePlus,
   MapPin,
+  Pencil,
   Trash2,
   Users,
+  X,
 } from "lucide-react";
 import { ImageLightbox, type LightboxImage } from "@/components/image-lightbox";
 import { LocationPicker, type GeoCoords } from "@/components/location-picker";
@@ -143,6 +145,7 @@ export function HealthWorkspace({
   const [expandedWeightId, setExpandedWeightId] = useState<number | null>(null);
 
   // Inline Meal Composer State
+  const [editingMeal, setEditingMeal] = useState<MealRecordItem | null>(null);
   const [mealDate, setMealDate] = useState(getLocalTodayYmd);
   const [mealType, setMealType] = useState<
     "breakfast" | "lunch" | "dinner" | "snack"
@@ -162,6 +165,7 @@ export function HealthWorkspace({
   );
   const [savingMeal, setSavingMeal] = useState(false);
   const [mealError, setMealError] = useState<string | null>(null);
+  const mealFormRef = useRef<HTMLFormElement | null>(null);
   const mealNoteRef = useRef<HTMLInputElement | null>(null);
   const [lightbox, setLightbox] = useState<{
     images: LightboxImage[];
@@ -303,6 +307,62 @@ export function HealthWorkspace({
       });
   }, [filteredMeals]);
 
+  const resetMealForm = () => {
+    revokeLocalPhotoItems(mealPhotos);
+    setEditingMeal(null);
+    setMealDate(getLocalTodayYmd());
+    setMealPhotos([]);
+    setMealNote("");
+    setMealCalories("");
+    setMealLocation("");
+    setMealCoords(null);
+    setMealShared(false);
+    setShowMealPhotos(true);
+    setShowMealLocation(false);
+    setShowMealCalories(false);
+    setMealUploadProgress(null);
+    setMealError(null);
+    mealTypeTouchedRef.current = false;
+    setMealType(inferDefaultMealType());
+  };
+
+  const startEditMeal = (meal: MealRecordItem) => {
+    revokeLocalPhotoItems(mealPhotos);
+    setEditingMeal(meal);
+    setMealDate(meal.mealDate);
+    const normalizedType: "breakfast" | "lunch" | "dinner" | "snack" =
+      meal.mealType === "breakfast" ||
+      meal.mealType === "lunch" ||
+      meal.mealType === "dinner" ||
+      meal.mealType === "snack"
+        ? meal.mealType
+        : "snack";
+    mealTypeTouchedRef.current = true;
+    setMealType(normalizedType);
+    setMealNote(meal.note ?? "");
+    setMealCalories(meal.calories != null ? String(meal.calories) : "");
+    setMealLocation(meal.locationName ?? "");
+    setMealCoords(
+      meal.locationLat != null && meal.locationLng != null
+        ? { lat: meal.locationLat, lng: meal.locationLng }
+        : null,
+    );
+    setMealShared(Boolean(meal.isShared));
+    setMealPhotos(
+      meal.images.map((img) => ({
+        kind: "existing" as const,
+        id: img.id,
+        url: img.url,
+      })),
+    );
+    setShowMealPhotos(true);
+    setShowMealLocation(Boolean(meal.locationName));
+    setShowMealCalories(meal.calories != null);
+    setMealUploadProgress(null);
+    setMealError(null);
+    mealFormRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+  };
+
   const handleSaveMeal = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!mealNote.trim() && mealPhotos.length === 0) {
@@ -337,8 +397,10 @@ export function HealthWorkspace({
       };
 
       if (dbConnected) {
-        const res = await fetch("/api/meals", {
-          method: "POST",
+        const url = editingMeal ? `/api/meals/${editingMeal.id}` : "/api/meals";
+        const method = editingMeal ? "PATCH" : "POST";
+        const res = await fetch(url, {
+          method,
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify(payload),
         });
@@ -348,7 +410,40 @@ export function HealthWorkspace({
           setSavingMeal(false);
           return;
         }
-        setMeals((prev) => [data.meal, ...prev]);
+        if (editingMeal) {
+          setMeals((prev) =>
+            prev.map((m) =>
+              m.id === editingMeal.id
+                ? {
+                    ...m,
+                    ...data.meal,
+                    reactions: m.reactions,
+                    comments: m.comments,
+                  }
+                : m,
+            ),
+          );
+        } else {
+          setMeals((prev) => [data.meal, ...prev]);
+        }
+      } else if (editingMeal) {
+        setMeals((prev) =>
+          prev.map((m) =>
+            m.id === editingMeal.id
+              ? {
+                  ...m,
+                  mealDate,
+                  mealType,
+                  note: payload.note,
+                  calories: payload.calories,
+                  locationName: payload.locationName,
+                  locationLat: payload.locationLat,
+                  locationLng: payload.locationLng,
+                  isShared: mealShared,
+                }
+              : m,
+          ),
+        );
       } else {
         setMeals((prev) => [
           {
@@ -366,17 +461,7 @@ export function HealthWorkspace({
         ]);
       }
 
-      revokeLocalPhotoItems(mealPhotos);
-      setMealPhotos([]);
-      setMealNote("");
-      setMealCalories("");
-      setMealLocation("");
-      setMealCoords(null);
-      setMealShared(false);
-      setShowMealLocation(false);
-      setShowMealCalories(false);
-      mealTypeTouchedRef.current = false;
-      setMealType(inferDefaultMealType());
+      resetMealForm();
     } catch (err) {
       setMealUploadProgress(null);
       setMealError(err instanceof Error ? err.message : "网络异常，请稍后重试");
@@ -388,6 +473,9 @@ export function HealthWorkspace({
   const handleDeleteMeal = async (id: number) => {
     if (!window.confirm("确定删除这条食记吗？")) return;
     setMeals((prev) => prev.filter((m) => m.id !== id));
+    if (editingMeal?.id === id) {
+      resetMealForm();
+    }
     if (dbConnected) {
       await fetch(`/api/meals/${id}`, { method: "DELETE" }).catch(() => {});
     }
@@ -510,12 +598,29 @@ export function HealthWorkspace({
       {/* MEALS TAB */}
       {tab === "meals" && (
         <div key="meals" className="animate-tab-enter space-y-5">
-          {/* Inline Meal Composer Card (Memos style) */}
+          {/* Inline Meal Composer / Editor Card (Memos style) */}
           <form
+            ref={mealFormRef}
             onSubmit={handleSaveMeal}
             autoComplete="off"
             className="rounded-xl border border-hairline bg-surface p-4"
           >
+            {editingMeal && (
+              <div className="mb-3 flex items-center justify-between border-b border-hairline pb-2.5 text-[13px]">
+                <span className="font-medium text-accent">
+                  正在编辑：{editingMeal.mealDate}{" "}
+                  {MEAL_TYPE_LABELS[editingMeal.mealType] ?? "加餐"}
+                </span>
+                <button
+                  type="button"
+                  onClick={resetMealForm}
+                  className="inline-flex items-center gap-1 text-muted hover:text-ink"
+                >
+                  <X className="h-3.5 w-3.5" />
+                  <span>取消编辑</span>
+                </button>
+              </div>
+            )}
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-1.5">
                 {MEAL_TYPES.map((mt) => (
@@ -665,7 +770,8 @@ export function HealthWorkspace({
                 }
                 className="h-9 shrink-0 whitespace-nowrap rounded-lg bg-accent px-4 text-[13px] font-medium text-white transition-opacity duration-150 disabled:opacity-40"
               >
-                {mealUploadProgress ?? (savingMeal ? "保存中..." : "保存食记")}
+                {mealUploadProgress ??
+                  (savingMeal ? "保存中..." : editingMeal ? "保存修改" : "保存食记")}
               </button>
             </div>
           </form>
@@ -804,14 +910,24 @@ export function HealthWorkspace({
                                 </span>
                               )}
                             </div>
-                            <button
-                              type="button"
-                              onClick={() => handleDeleteMeal(meal.id)}
-                              aria-label="删除"
-                              className="flex h-8 w-8 items-center justify-center rounded-md text-muted hover:bg-subtle hover:text-warn"
-                            >
-                              <Trash2 className="h-3.5 w-3.5" />
-                            </button>
+                            <div className="flex shrink-0 items-center gap-0.5">
+                              <button
+                                type="button"
+                                onClick={() => startEditMeal(meal)}
+                                aria-label="编辑食记"
+                                className="flex h-8 w-8 items-center justify-center rounded-md text-muted hover:bg-subtle hover:text-ink"
+                              >
+                                <Pencil className="h-3.5 w-3.5" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handleDeleteMeal(meal.id)}
+                                aria-label="删除"
+                                className="flex h-8 w-8 items-center justify-center rounded-md text-muted hover:bg-subtle hover:text-warn"
+                              >
+                                <Trash2 className="h-3.5 w-3.5" />
+                              </button>
+                            </div>
                           </div>
                           {meal.note && (
                             <p className="mt-1.5 text-[15px] text-ink">

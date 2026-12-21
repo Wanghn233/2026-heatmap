@@ -1,13 +1,15 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import {
   ArrowRightLeft,
   Check,
   Circle,
+  Pencil,
   SlidersHorizontal,
   Trash2,
+  X,
 } from "lucide-react";
 import { DiaryManager, type DiaryItem } from "@/components/diary-manager";
 import {
@@ -120,12 +122,14 @@ export function RenovationWorkspace({
   const [savingChk, setSavingChk] = useState(false);
 
   // Inline Quote Form
+  const [editingQuote, setEditingQuote] = useState<QuoteItem | null>(null);
   const [qCategory, setQCategory] = useState("");
   const [qVendor, setQVendor] = useState("");
   const [qAmount, setQAmount] = useState("");
   const [qSpecs, setQSpecs] = useState("");
   const [qContact, setQContact] = useState("");
   const [savingQuote, setSavingQuote] = useState(false);
+  const quoteFormRef = useRef<HTMLFormElement | null>(null);
 
 
 
@@ -344,30 +348,65 @@ export function RenovationWorkspace({
   };
 
   // Quote handlers
-  const handleAddQuote = async (e: React.FormEvent) => {
+  const resetQuoteForm = () => {
+    setEditingQuote(null);
+    setQCategory("");
+    setQVendor("");
+    setQAmount("");
+    setQSpecs("");
+    setQContact("");
+  };
+
+  const startEditQuote = (quote: QuoteItem) => {
+    setEditingQuote(quote);
+    setQCategory(quote.category);
+    setQVendor(quote.vendorName);
+    setQAmount(quote.quotedAmount != null ? String(quote.quotedAmount) : "");
+    setQSpecs(quote.specsText ?? "");
+    setQContact(quote.contactInfo ?? "");
+    quoteFormRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+  };
+
+  const handleSaveQuote = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!qCategory.trim() || !qVendor.trim()) return;
     setSavingQuote(true);
     try {
+      const payload = {
+        category: qCategory.trim(),
+        vendorName: qVendor.trim(),
+        quotedAmount: qAmount.trim() ? Number(qAmount) : null,
+        specsText: qSpecs.trim() || null,
+        contactInfo: qContact.trim() || null,
+      };
       if (dbConnected) {
-        const res = await fetch("/api/quotes", {
-          method: "POST",
+        const url = editingQuote
+          ? `/api/quotes/${editingQuote.id}`
+          : "/api/quotes";
+        const method = editingQuote ? "PATCH" : "POST";
+        const res = await fetch(url, {
+          method,
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            category: qCategory.trim(),
-            vendorName: qVendor.trim(),
-            quotedAmount: qAmount.trim() ? Number(qAmount) : null,
-            specsText: qSpecs.trim() || null,
-            contactInfo: qContact.trim() || null,
-          }),
+          body: JSON.stringify(payload),
         });
         if (res.ok) await reloadQuotes();
+      } else if (editingQuote) {
+        setQuotes((prev) =>
+          prev.map((q) =>
+            q.id === editingQuote.id
+              ? {
+                  ...q,
+                  category: payload.category,
+                  vendorName: payload.vendorName,
+                  quotedAmount: payload.quotedAmount,
+                  specsText: payload.specsText ?? "",
+                  contactInfo: payload.contactInfo,
+                }
+              : q,
+          ),
+        );
       }
-      setQCategory("");
-      setQVendor("");
-      setQAmount("");
-      setQSpecs("");
-      setQContact("");
+      resetQuoteForm();
     } finally {
       setSavingQuote(false);
     }
@@ -396,6 +435,9 @@ export function RenovationWorkspace({
   const handleDeleteQuote = async (id: number) => {
     if (!window.confirm("确定删除这条比价记录吗？")) return;
     setQuotes((prev) => prev.filter((q) => q.id !== id));
+    if (editingQuote?.id === id) {
+      resetQuoteForm();
+    }
     if (dbConnected) {
       await fetch(`/api/quotes/${id}`, { method: "DELETE" }).catch(() => {});
     }
@@ -597,12 +639,28 @@ export function RenovationWorkspace({
 
         {tab === "quotes" && (
           <div className="space-y-5">
-            {/* Inline Quote Composer Card */}
+            {/* Inline Quote Composer / Editor Card */}
             <form
-              onSubmit={handleAddQuote}
+              ref={quoteFormRef}
+              onSubmit={handleSaveQuote}
               autoComplete="off"
               className="space-y-3 rounded-xl border border-hairline bg-surface p-4"
             >
+              {editingQuote && (
+                <div className="flex items-center justify-between border-b border-hairline pb-2.5 text-[13px]">
+                  <span className="font-medium text-accent">
+                    正在编辑：{editingQuote.vendorName}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={resetQuoteForm}
+                    className="inline-flex items-center gap-1 text-muted hover:text-ink"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                    <span>取消编辑</span>
+                  </button>
+                </div>
+              )}
               <div className="grid grid-cols-2 gap-2.5">
                 <input
                   type="text"
@@ -662,7 +720,11 @@ export function RenovationWorkspace({
                   disabled={savingQuote || !qCategory.trim() || !qVendor.trim()}
                   className="h-9 shrink-0 whitespace-nowrap rounded-lg bg-accent px-4 text-[13px] font-medium text-white transition-opacity duration-150 disabled:opacity-40"
                 >
-                  {savingQuote ? "保存中..." : "保存比价"}
+                  {savingQuote
+                    ? "保存中..."
+                    : editingQuote
+                      ? "保存修改"
+                      : "保存比价"}
                 </button>
               </div>
             </form>
@@ -719,6 +781,14 @@ export function RenovationWorkspace({
                           <span>选定并转入预算</span>
                         </button>
                       )}
+                      <button
+                        type="button"
+                        onClick={() => startEditQuote(q)}
+                        className="inline-flex items-center gap-1 text-[13px] text-muted hover:text-ink"
+                      >
+                        <Pencil className="h-3.5 w-3.5" />
+                        <span>编辑</span>
+                      </button>
                       <button
                         type="button"
                         onClick={() => handleDeleteQuote(q.id)}
