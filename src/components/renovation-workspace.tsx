@@ -80,6 +80,21 @@ export function RenovationWorkspace({
   const [tab, setTab] = useState<SubTab>(
     initialTab && TABS.some((t) => t.key === initialTab) ? initialTab : "diary",
   );
+
+  useEffect(() => {
+    if (initialTab && TABS.some((t) => t.key === initialTab)) {
+      setTab(initialTab);
+    } else if (action === "new-diary") {
+      setTab("diary");
+    }
+  }, [initialTab, action]);
+
+  const handleSelectTab = (nextTab: SubTab) => {
+    setTab(nextTab);
+    if (typeof window !== "undefined" && window.location.search) {
+      window.history.replaceState(null, "", window.location.pathname);
+    }
+  };
   const [diaries, setDiaries] = useState<DiaryItem[]>(initialDiaries);
   const [stages, setStages] = useState<GanttStageItem[]>(initialStages);
   const [rooms, setRooms] = useState<ManagedRoom[]>(initialRooms);
@@ -409,7 +424,7 @@ export function RenovationWorkspace({
           <button
             key={t.key}
             type="button"
-            onClick={() => setTab(t.key)}
+            onClick={() => handleSelectTab(t.key)}
             className={`h-9 shrink-0 rounded-lg border px-3.5 text-[13px] font-medium transition-colors duration-150 ${
               tab === t.key
                 ? "border-accent bg-accent text-white"

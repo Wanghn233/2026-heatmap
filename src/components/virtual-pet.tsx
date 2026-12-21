@@ -970,7 +970,11 @@ export function VirtualPet() {
       >
         {/* Radial circular buttons fanning around the pet */}
         {!hidden && !isDragging && (
-          <div className="pointer-events-none absolute top-1/2 left-1/2 z-10">
+          <div
+            className={`pointer-events-none absolute top-1/2 left-1/2 ${
+              radialOpen ? "z-30" : "z-10"
+            }`}
+          >
             {radialItems.map((item, idx) => {
               const Icon = item.icon;
               const { dx, dy } = computeRadialOffset(idx, radialItems.length);
@@ -982,6 +986,7 @@ export function VirtualPet() {
                   aria-hidden={!radialOpen}
                   aria-label={item.label}
                   title={item.label}
+                  onPointerDown={(e) => e.stopPropagation()}
                   onClick={(e) => {
                     e.stopPropagation();
                     if (item.onSelect) {

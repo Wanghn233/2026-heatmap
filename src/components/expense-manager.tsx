@@ -113,6 +113,7 @@ export function ExpenseManager({
 
   useEffect(() => {
     if (autoFocusNew) {
+      formRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
       titleRef.current?.focus();
     }
   }, [autoFocusNew]);
