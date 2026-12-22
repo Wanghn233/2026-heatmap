@@ -9,6 +9,7 @@ import {
   ChevronLeft,
   ChevronRight,
   ChevronUp,
+  Pencil,
   Plus,
   StickyNote,
   X,
@@ -164,7 +165,10 @@ export function StudioHeatmap({
   const [expanded, setExpanded] = useState(false);
   const [selectedDate, setSelectedDate] = useState<string | null>(null);
   const [newTaskText, setNewTaskText] = useState("");
+  const [editingTaskId, setEditingTaskId] = useState<number | null>(null);
+  const [editingText, setEditingText] = useState("");
   const taskInputRef = useRef<HTMLInputElement | null>(null);
+  const editInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
     setTodayStr(getLocalTodayYmd());
@@ -446,6 +450,41 @@ export function StudioHeatmap({
     }
   };
 
+  const startEditTask = (task: HeatmapTaskItem) => {
+    setEditingTaskId(task.id);
+    setEditingText(task.text);
+    window.setTimeout(() => editInputRef.current?.focus(), 20);
+  };
+
+  const cancelEditTask = () => {
+    setEditingTaskId(null);
+    setEditingText("");
+  };
+
+  const saveEditTask = async (task: HeatmapTaskItem) => {
+    const trimmed = editingText.trim();
+    setEditingTaskId(null);
+    setEditingText("");
+    if (!trimmed || trimmed === task.text) return;
+
+    setTasks((prev) =>
+      prev.map((t) => (t.id === task.id ? { ...t, text: trimmed } : t)),
+    );
+    if (task.taskDate === todayStr) {
+      setTodayTasks((prev) =>
+        prev.map((t) => (t.id === task.id ? { ...t, text: trimmed } : t)),
+      );
+    }
+
+    if (dbConnected) {
+      await fetch("/api/events", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id: task.id, text: trimmed }),
+      }).catch(() => {});
+    }
+  };
+
   const addTask = async (
     status: "todo" | "done",
     customText?: string,
@@ -694,33 +733,82 @@ export function StudioHeatmap({
         ) : (
           <ul className="mt-2 divide-y divide-hairline">
             {todayVisibleTasks.map((t) => (
-              <li key={t.id} className="flex items-center gap-3 py-2.5">
-                <button
-                  type="button"
-                  onClick={() => toggleStatus(t)}
-                  aria-label="切换完成状态"
-                  className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-md border transition-colors duration-150 ${
-                    t.status === "done"
-                      ? "border-done bg-done text-white"
-                      : "border-hairline bg-canvas"
-                  }`}
-                >
-                  {t.status === "done" && <Check className="h-3.5 w-3.5" />}
-                </button>
-                <div className="min-w-0 flex-1">
-                  <p
-                    className={`text-[15px] ${
-                      t.status === "done"
-                        ? "text-muted line-through"
-                        : "text-ink"
-                    }`}
+              <li key={t.id} className="flex items-center gap-2.5 py-2.5">
+                {editingTaskId === t.id && !selectedDate ? (
+                  <form
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      saveEditTask(t);
+                    }}
+                    className="flex min-w-0 flex-1 items-center gap-1.5"
                   >
-                    {t.text}
-                  </p>
-                  {t.stageName && (
-                    <p className="text-[13px] text-muted">{t.stageName}</p>
-                  )}
-                </div>
+                    <input
+                      ref={editInputRef}
+                      type="text"
+                      autoComplete="off"
+                      data-form-type="other"
+                      maxLength={300}
+                      value={editingText}
+                      onChange={(e) => setEditingText(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === "Escape") cancelEditTask();
+                      }}
+                      className="h-9 min-w-0 flex-1 rounded-lg border border-accent bg-canvas px-2.5 text-[15px] text-ink outline-none"
+                    />
+                    <button
+                      type="submit"
+                      aria-label="保存修改"
+                      className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-accent text-white"
+                    >
+                      <Check className="h-4 w-4" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={cancelEditTask}
+                      aria-label="取消编辑"
+                      className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-muted hover:bg-subtle hover:text-ink"
+                    >
+                      <X className="h-4 w-4" />
+                    </button>
+                  </form>
+                ) : (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => toggleStatus(t)}
+                      aria-label="切换完成状态"
+                      className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-md border transition-colors duration-150 ${
+                        t.status === "done"
+                          ? "border-done bg-done text-white"
+                          : "border-hairline bg-canvas"
+                      }`}
+                    >
+                      {t.status === "done" && <Check className="h-3.5 w-3.5" />}
+                    </button>
+                    <div className="min-w-0 flex-1">
+                      <p
+                        className={`text-[15px] ${
+                          t.status === "done"
+                            ? "text-muted line-through"
+                            : "text-ink"
+                        }`}
+                      >
+                        {t.text}
+                      </p>
+                      {t.stageName && (
+                        <p className="text-[13px] text-muted">{t.stageName}</p>
+                      )}
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => startEditTask(t)}
+                      aria-label="编辑待办"
+                      className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-muted hover:bg-subtle hover:text-ink"
+                    >
+                      <Pencil className="h-3.5 w-3.5" />
+                    </button>
+                  </>
+                )}
               </li>
             ))}
           </ul>
@@ -730,7 +818,10 @@ export function StudioHeatmap({
       {/* Day Task + Emoji Picker + Linked Memo Bottom Sheet */}
       <BottomSheet
         open={Boolean(selectedDate)}
-        onClose={() => setSelectedDate(null)}
+        onClose={() => {
+          setSelectedDate(null);
+          cancelEditTask();
+        }}
         title={
           selectedMeta ? `${selectedMeta.date} ${selectedMeta.weekday}` : ""
         }
@@ -857,42 +948,95 @@ export function StudioHeatmap({
                           key={t.id}
                           className="flex items-center justify-between gap-2 py-2.5"
                         >
-                          <button
-                            type="button"
-                            onClick={() => toggleStatus(t)}
-                            className="flex min-w-0 flex-1 items-center gap-2.5 text-left"
-                          >
-                            <span
-                              className={`flex h-5 w-5 shrink-0 items-center justify-center rounded border ${
-                                t.status === "done"
-                                  ? "border-done bg-done text-white"
-                                  : "border-hairline bg-surface"
-                              }`}
+                          {editingTaskId === t.id ? (
+                            <form
+                              onSubmit={(e) => {
+                                e.preventDefault();
+                                saveEditTask(t);
+                              }}
+                              className="flex min-w-0 flex-1 items-center gap-1.5"
                             >
-                              {t.status === "done" && (
-                                <Check className="h-3.5 w-3.5" />
-                              )}
-                            </span>
-                            <span
-                              className={`truncate text-[15px] ${
-                                t.status === "done" || t.status === "giveup"
-                                  ? "text-muted line-through"
-                                  : "text-ink"
-                              }`}
-                            >
-                              {t.text}
-                            </span>
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => giveUpOrDelete(t)}
-                            title={
-                              t.status === "giveup" ? "彻底删除" : "放弃此项"
-                            }
-                            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-muted hover:bg-subtle hover:text-[#ef4444]"
-                          >
-                            <X className="h-4 w-4" />
-                          </button>
+                              <input
+                                ref={editInputRef}
+                                type="text"
+                                autoComplete="off"
+                                data-form-type="other"
+                                maxLength={300}
+                                value={editingText}
+                                onChange={(e) => setEditingText(e.target.value)}
+                                onKeyDown={(e) => {
+                                  if (e.key === "Escape") cancelEditTask();
+                                }}
+                                className="h-9 min-w-0 flex-1 rounded-lg border border-accent bg-surface px-2.5 text-[15px] text-ink outline-none"
+                              />
+                              <button
+                                type="submit"
+                                aria-label="保存修改"
+                                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-accent text-white"
+                              >
+                                <Check className="h-4 w-4" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={cancelEditTask}
+                                aria-label="取消编辑"
+                                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-muted hover:bg-subtle hover:text-ink"
+                              >
+                                <X className="h-4 w-4" />
+                              </button>
+                            </form>
+                          ) : (
+                            <>
+                              <button
+                                type="button"
+                                onClick={() => toggleStatus(t)}
+                                className="flex min-w-0 flex-1 items-center gap-2.5 text-left"
+                              >
+                                <span
+                                  className={`flex h-5 w-5 shrink-0 items-center justify-center rounded border ${
+                                    t.status === "done"
+                                      ? "border-done bg-done text-white"
+                                      : "border-hairline bg-surface"
+                                  }`}
+                                >
+                                  {t.status === "done" && (
+                                    <Check className="h-3.5 w-3.5" />
+                                  )}
+                                </span>
+                                <span
+                                  className={`break-words text-[15px] ${
+                                    t.status === "done" || t.status === "giveup"
+                                      ? "text-muted line-through"
+                                      : "text-ink"
+                                  }`}
+                                >
+                                  {t.text}
+                                </span>
+                              </button>
+                              <div className="flex shrink-0 items-center gap-0.5">
+                                <button
+                                  type="button"
+                                  onClick={() => startEditTask(t)}
+                                  aria-label="编辑待办"
+                                  className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-muted hover:bg-subtle hover:text-ink"
+                                >
+                                  <Pencil className="h-3.5 w-3.5" />
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => giveUpOrDelete(t)}
+                                  title={
+                                    t.status === "giveup"
+                                      ? "彻底删除"
+                                      : "放弃此项"
+                                  }
+                                  className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-muted hover:bg-subtle hover:text-[#ef4444]"
+                                >
+                                  <X className="h-4 w-4" />
+                                </button>
+                              </div>
+                            </>
+                          )}
                         </li>
                       ))}
                     </ul>
